@@ -2,18 +2,12 @@ import hmac
 import hashlib
 import time
 import json
+import os
 from urllib.parse import parse_qs
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from aiohttp import web
 
 BOT_TOKEN = "1809920452:AAF0_yaFCFvoIkbXBwQQTph-X5DqG7oN4N4"
-
-app = FastAPI()
-
-
-class InitDataRequest(BaseModel):
-    initData: str
 
 
 def validate_init_data(init_data: str, bot_token: str, max_age=86400):
@@ -25,8 +19,7 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
     received_hash = data.pop("hash")[0]
 
     data_check_string = "\n".join(
-        f"{k}={v[0]}"
-        for k, v in sorted(data.items())
+        f"{k}={v[0]}" for k, v in sorted(data.items())
     )
 
     secret_key = hmac.new(
@@ -48,7 +41,6 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
     if time.time() - auth_date > max_age:
         raise ValueError("Data expired")
 
-    # parse JSON fields
     parsed = {}
     for k, v in data.items():
         try:
@@ -59,15 +51,39 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
     return parsed
 
 
-@app.post("/validate")
-def validate(data: InitDataRequest):
+async def validate(request: web.Request):
     try:
-        
-        parsed_data = validate_init_data(data.initData, BOT_TOKEN)
-        print(f"ALOO : {parsed_data}")
-        return {
+        body = await request.json()
+        init_data = body.get("initData")
+
+        if not init_data:
+            return web.json_response(
+                {"ok": False, "error": "initData is required"},
+                status=400
+            )
+
+        parsed_data = validate_init_data(init_data, BOT_TOKEN)
+
+        return web.json_response({
             "ok": True,
             "data": parsed_data
-        }
+        })
+
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        return web.json_response(
+            {"ok": False, "error": str(e)},
+            status=400
+        )
+
+
+def create_app():
+    app = web.Application()
+
+    # CORS cho Telegram Mini App
+    app.router.add_post("/validate", validate)
+
+    return app
+
+
+if __name__ == "__main__":
+    web.run_app(create_app(), port=8000)
