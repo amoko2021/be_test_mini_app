@@ -4,10 +4,9 @@ import time
 import json
 import os
 from urllib.parse import parse_qs
-
 from aiohttp import web
 
-BOT_TOKEN = "1809920452:AAF0_yaFCFvoIkbXBwQQTph-X5DqG7oN4N4"
+BOT_TOKEN = os.getenv("BOT_TOKEN")
 
 
 def validate_init_data(init_data: str, bot_token: str, max_age=86400):
@@ -51,23 +50,35 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
     return parsed
 
 
-async def validate(request: web.Request):
+# 🔥 CORS middleware
+@web.middleware
+async def cors_middleware(request, handler):
+    if request.method == "OPTIONS":
+        return web.Response(
+            status=200,
+            headers={
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type",
+            },
+        )
+
+    response = await handler(request)
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    return response
+
+
+async def validate(request):
     try:
         body = await request.json()
         init_data = body.get("initData")
 
         if not init_data:
-            return web.json_response(
-                {"ok": False, "error": "initData is required"},
-                status=400
-            )
+            raise ValueError("initData is required")
 
-        parsed_data = validate_init_data(init_data, BOT_TOKEN)
+        parsed = validate_init_data(init_data, BOT_TOKEN)
 
-        return web.json_response({
-            "ok": True,
-            "data": parsed_data
-        })
+        return web.json_response({"ok": True, "data": parsed})
 
     except Exception as e:
         return web.json_response(
@@ -77,11 +88,9 @@ async def validate(request: web.Request):
 
 
 def create_app():
-    app = web.Application()
-
-    # CORS cho Telegram Mini App
-    app.router.add_post("/validate", validate)
-
+    app = web.Application(middlewares=[cors_middleware])
+    app.router.add_route("POST", "/validate", validate)
+    app.router.add_route("OPTIONS", "/validate", lambda r: web.Response())
     return app
 
 
