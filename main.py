@@ -7,7 +7,7 @@ from urllib.parse import parse_qs
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
+BOT_TOKEN = "1809920452:AAF0_yaFCFvoIkbXBwQQTph-X5DqG7oN4N4"
 
 app = FastAPI()
 
