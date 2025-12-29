@@ -62,7 +62,9 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
 @app.post("/validate")
 def validate(data: InitDataRequest):
     try:
+        
         parsed_data = validate_init_data(data.initData, BOT_TOKEN)
+        print(f"ALOO : {parsed_data}")
         return {
             "ok": True,
             "data": parsed_data
