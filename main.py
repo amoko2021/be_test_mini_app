@@ -602,6 +602,26 @@ async def get_prediction_today(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+@require_auth
+async def get_invites(request):
+    """
+    GET /invites/{userId}
+    Get list of users invited by this user
+    """
+    try:
+        user_id = int(request.match_info["userId"])
+
+        # Get invited users list
+        invites = await db.get_invited_users(user_id)
+
+        return web.json_response({"ok": True, "data": invites, "total": len(invites)})
+
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid user ID"}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
@@ -616,6 +636,7 @@ def create_app():
     app.router.add_route("POST", "/prediction-loto", create_prediction_loto)
     app.router.add_route("GET", "/prediction/{userId}", get_prediction)
     app.router.add_route("GET", "/prediction/today/{userId}", get_prediction_today)
+    app.router.add_route("GET", "/invites/{userId}", get_invites)
     return app
 
 

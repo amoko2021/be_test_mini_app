@@ -383,6 +383,36 @@ class Database:
                 inviter_id,
             )
 
+    async def get_invited_users(self, inviter_user_id: int):
+        """
+        Lấy danh sách người được mời bởi user.
+        Trả về danh sách các user đã được mời, sắp xếp từ mới nhất.
+        """
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, invited_user_id, inviter_user_id, rewarded, created_at
+                FROM invites
+                WHERE inviter_user_id = $1
+                ORDER BY created_at DESC
+                """,
+                inviter_user_id,
+            )
+
+            result = []
+            for row in rows:
+                result.append(
+                    {
+                        "id": row["id"],
+                        "invited_user_id": row["invited_user_id"],
+                        "inviter_user_id": row["inviter_user_id"],
+                        "rewarded": row["rewarded"],
+                        "created_at": row["created_at"].strftime("%Y-%m-%d %H:%M:%S"),
+                    }
+                )
+
+            return result
+
     async def mark_withdraw_as_paid(self, withdraw_id: int) -> bool:
         """
         Đánh dấu yêu cầu rút tiền là đã thanh toán.
