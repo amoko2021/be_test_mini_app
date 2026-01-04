@@ -198,6 +198,54 @@ async def update_bank_account(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+async def update_balance(request):
+    """
+    PUT /balance/{userId}
+    Update user's balance
+    Request body: {amount}
+    """
+    try:
+        user_id = int(request.match_info["userId"])
+        body = await request.json()
+
+        # Validate amount
+        amount = body.get("amount")
+
+        if amount is None:
+            return web.json_response(
+                {"ok": False, "error": "amount is required"}, status=400
+            )
+
+        try:
+            amount = float(amount)
+        except (ValueError, TypeError):
+            return web.json_response(
+                {"ok": False, "error": "amount must be a valid number"}, status=400
+            )
+
+        # Add balance to user (creates user if not exists)
+        await db.add_balance(user_id, amount)
+
+        # Get updated user data
+        user_data = await db.get_user_data(user_id)
+
+        return web.json_response(
+            {
+                "ok": True,
+                "message": "Balance updated successfully",
+                "data": {
+                    "user_id": user_id,
+                    "balance": user_data["balance"] if user_data else amount,
+                },
+            }
+        )
+
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid user ID"}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
@@ -205,6 +253,7 @@ def create_app():
     app.router.add_route("GET", "/bank-account/{userId}", get_bank_account)
     app.router.add_route("PUT", "/bank-account/{userId}", update_bank_account)
     app.router.add_route("GET", "/userInfo/{userId}", get_user_info)
+    app.router.add_route("PUT", "/balance/{userId}", update_balance)
     return app
 
 
