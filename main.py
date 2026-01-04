@@ -59,6 +59,54 @@ def parse_bank_info(wallet_data: str):
     return {"accountName": parts[0], "accountNumber": parts[1], "bankName": parts[2]}
 
 
+def require_auth(handler):
+    """
+    Decorator to require Telegram Web App authentication
+    Expects 'initData' in request headers or body
+    """
+
+    async def wrapper(request):
+        try:
+            # Try to get initData from Authorization header first
+            auth_header = request.headers.get("Authorization", "")
+            init_data = None
+
+            if auth_header.startswith("tma "):
+                init_data = auth_header[4:]  # Remove "tma " prefix
+            else:
+                # Fallback to body for POST/PUT requests
+                if request.method in ["POST", "PUT"]:
+                    body = await request.json()
+                    init_data = body.get("initData")
+
+            if not init_data:
+                return web.json_response(
+                    {"ok": False, "error": "Authentication required. Missing initData"},
+                    status=401,
+                )
+
+            # Validate initData
+            try:
+                parsed_data = validate_init_data(init_data, BOT_TOKEN)
+                # Store validated user data in request for use in handler
+                request["user_data"] = parsed_data
+                request["user_id"] = parsed_data.get("user", {}).get("id")
+            except ValueError as e:
+                return web.json_response(
+                    {"ok": False, "error": f"Invalid authentication: {str(e)}"},
+                    status=401,
+                )
+
+            return await handler(request)
+
+        except Exception as e:
+            return web.json_response(
+                {"ok": False, "error": f"Authentication error: {str(e)}"}, status=401
+            )
+
+    return wrapper
+
+
 # 🔥 CORS middleware
 @web.middleware
 async def cors_middleware(request, handler):
@@ -68,7 +116,7 @@ async def cors_middleware(request, handler):
             headers={
                 "Access-Control-Allow-Origin": "*",
                 "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Allow-Headers": "Content-Type, Authorization",
             },
         )
 
@@ -93,6 +141,7 @@ async def validate(request):
         return web.json_response({"ok": False, "error": str(e)}, status=400)
 
 
+@require_auth
 async def get_bank_account(request):
     """
     GET /bank-account/{userId}
@@ -126,6 +175,7 @@ async def get_bank_account(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+@require_auth
 async def get_user_info(request):
     """
     GET /userInfo/{userId}
@@ -150,6 +200,7 @@ async def get_user_info(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+@require_auth
 async def update_bank_account(request):
     """
     PUT /bank-account/{userId}
@@ -198,6 +249,7 @@ async def update_bank_account(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+@require_auth
 async def update_balance(request):
     """
     PUT /balance/{userId}
@@ -246,6 +298,7 @@ async def update_balance(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+@require_auth
 async def get_withdraw_history(request):
     """
     GET /withdraw-history/{userId}
@@ -265,6 +318,7 @@ async def get_withdraw_history(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+@require_auth
 async def create_withdraw_request(request):
     """
     POST /withdraw-request
