@@ -67,7 +67,7 @@ async def cors_middleware(request, handler):
             status=200,
             headers={
                 "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
                 "Access-Control-Allow-Headers": "Content-Type",
             },
         )
@@ -126,11 +126,85 @@ async def get_bank_account(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+async def get_user_info(request):
+    """
+    GET /userInfo/{userId}
+    Returns all user information from users table
+    """
+    try:
+        user_id = int(request.match_info["userId"])
+
+        # Get user data from database
+        user_data = await db.get_user_data(user_id)
+
+        if not user_data:
+            return web.json_response(
+                {"ok": False, "error": "User not found"}, status=404
+            )
+
+        return web.json_response({"ok": True, "data": user_data})
+
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid user ID"}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+async def update_bank_account(request):
+    """
+    PUT /bank-account/{userId}
+    Update user's bank account information
+    Request body: {bankName, accountName, accountNumber}
+    """
+    try:
+        user_id = int(request.match_info["userId"])
+        body = await request.json()
+
+        # Validate required fields
+        bank_name = body.get("bankName", "").strip()
+        account_name = body.get("accountName", "").strip()
+        account_number = body.get("accountNumber", "").strip()
+
+        if not bank_name or not account_name or not account_number:
+            return web.json_response(
+                {
+                    "ok": False,
+                    "error": "bankName, accountName, and accountNumber are required",
+                },
+                status=400,
+            )
+
+        # Format wallet data: "accountName - accountNumber - bankName"
+        wallet_data = f"{account_name} - {account_number} - {bank_name}"
+
+        # Update wallet in database
+        await db.update_wallet(user_id, wallet_data)
+
+        return web.json_response(
+            {
+                "ok": True,
+                "message": "Bank account updated successfully",
+                "data": {
+                    "accountName": account_name,
+                    "accountNumber": account_number,
+                    "bankName": bank_name,
+                },
+            }
+        )
+
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid user ID"}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
     app.router.add_route("OPTIONS", "/validate", lambda r: web.Response())
     app.router.add_route("GET", "/bank-account/{userId}", get_bank_account)
+    app.router.add_route("PUT", "/bank-account/{userId}", update_bank_account)
+    app.router.add_route("GET", "/userInfo/{userId}", get_user_info)
     return app
 
 
