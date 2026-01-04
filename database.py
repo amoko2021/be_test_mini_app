@@ -126,6 +126,13 @@ class Database:
                 """
             )
 
+            # Add updated_at column to withdraw_requests table if it doesn't exist
+            await conn.execute(
+                """
+                ALTER TABLE withdraw_requests ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP;
+                """
+            )
+
         print("Tables checked & created successfully!")
 
     async def check_user_exist(self, user_id: int) -> bool:
