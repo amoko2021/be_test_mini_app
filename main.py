@@ -602,7 +602,7 @@ async def get_prediction_today(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
-@require_auth
+# @require_auth
 async def get_invites(request):
     """
     GET /invites/{userId}
