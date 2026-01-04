@@ -6,6 +6,9 @@ import os
 from urllib.parse import parse_qs
 from aiohttp import web
 from database import db
+from datetime import datetime
+import pytz
+
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 
@@ -381,6 +384,253 @@ async def create_withdraw_request(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+@require_auth
+async def create_prediction(request):
+    """
+    POST /prediction
+    Create a new prediction for guess_number (số đề)
+    Request body: {userId, guessNumber}
+    """
+    try:
+        body = await request.json()
+
+        user_id = body.get("userId")
+        guess_number = body.get("guessNumber")
+
+        # Validate required fields
+        if user_id is None:
+            return web.json_response(
+                {"ok": False, "error": "userId is required"}, status=400
+            )
+
+        if guess_number is None:
+            return web.json_response(
+                {"ok": False, "error": "guessNumber is required"}, status=400
+            )
+
+        # Validate types
+        try:
+            user_id = int(user_id)
+            guess_number = str(guess_number).strip()
+        except (ValueError, TypeError):
+            return web.json_response(
+                {"ok": False, "error": "Invalid userId or guessNumber format"},
+                status=400,
+            )
+
+        # Validate guess_number format (must be 2 digits: 00-99)
+        if not guess_number.isdigit() or len(guess_number) != 2:
+            return web.json_response(
+                {"ok": False, "error": "guessNumber must be a 2-digit number (00-99)"},
+                status=400,
+            )
+
+        # Check if user already guessed today
+        existing_guess = await db.get_today_guess(user_id)
+        if existing_guess and existing_guess["guess_number"]:
+            return web.json_response(
+                {
+                    "ok": False,
+                    "error": "You have already made a prediction today",
+                    "existing_guess": existing_guess["guess_number"],
+                },
+                status=400,
+            )
+
+        # Get current time in Asia/Ho_Chi_Minh timezone
+        tz = pytz.timezone("Asia/Ho_Chi_Minh")
+        current_time = datetime.now(tz)
+
+        # Insert prediction
+        await db.insert_minigame(user_id, guess_number, current_time)
+
+        return web.json_response(
+            {
+                "ok": True,
+                "message": "Prediction created successfully",
+                "data": {
+                    "user_id": user_id,
+                    "guess_number": guess_number,
+                    "time_guess": current_time.strftime("%Y-%m-%d %H:%M:%S"),
+                },
+            }
+        )
+
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@require_auth
+async def create_prediction_loto(request):
+    """
+    POST /prediction-loto
+    Create a new prediction for guess_number_loto (nhiều số lô tô)
+    Request body: {userId, guessNumbers} - guessNumbers có thể là string "24,35,45" hoặc array
+    Tối đa 3 lần dự đoán mỗi ngày
+    """
+    try:
+        body = await request.json()
+
+        user_id = body.get("userId")
+        guess_numbers = body.get("guessNumbers")
+
+        # Validate required fields
+        if user_id is None:
+            return web.json_response(
+                {"ok": False, "error": "userId is required"}, status=400
+            )
+
+        if guess_numbers is None:
+            return web.json_response(
+                {"ok": False, "error": "guessNumbers is required"}, status=400
+            )
+
+        # Validate types
+        try:
+            user_id = int(user_id)
+
+            # Convert to string if it's an array
+            if isinstance(guess_numbers, list):
+                guess_numbers_str = ",".join(str(n).strip() for n in guess_numbers)
+            else:
+                guess_numbers_str = str(guess_numbers).strip()
+
+        except (ValueError, TypeError):
+            return web.json_response(
+                {"ok": False, "error": "Invalid userId or guessNumbers format"},
+                status=400,
+            )
+
+        # Validate guess_numbers format (each number must be 2 digits)
+        numbers = [n.strip() for n in guess_numbers_str.split(",")]
+        for num in numbers:
+            if not num.isdigit() or len(num) != 2:
+                return web.json_response(
+                    {
+                        "ok": False,
+                        "error": f"Each number must be 2 digits (00-99). Invalid: {num}",
+                    },
+                    status=400,
+                )
+
+        # Get current time in Asia/Ho_Chi_Minh timezone
+        tz = pytz.timezone("Asia/Ho_Chi_Minh")
+        current_time = datetime.now(tz)
+
+        # Update or insert prediction
+        result = await db.update_guess_number_loto(
+            user_id, guess_numbers_str, current_time
+        )
+
+        if not result["success"]:
+            return web.json_response(
+                {"ok": False, "error": result["message"], "count": result["count"]},
+                status=400,
+            )
+
+        return web.json_response(
+            {
+                "ok": True,
+                "message": result["message"],
+                "data": {
+                    "user_id": user_id,
+                    "guess_numbers_loto": guess_numbers_str,
+                    "prediction_count": result["count"],
+                    "time_guess": current_time.strftime("%Y-%m-%d %H:%M:%S"),
+                },
+            }
+        )
+
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@require_auth
+async def get_prediction(request):
+    """
+    GET /prediction/{userId}
+    Get today's predictions for a user (both guess_number and guess_number_loto)
+    """
+    try:
+        user_id = int(request.match_info["userId"])
+
+        # Get today's guess
+        guess = await db.get_today_guess(user_id)
+
+        if not guess:
+            return web.json_response(
+                {"ok": False, "error": "No prediction found for today"}, status=404
+            )
+
+        # Parse guess_number_loto into array
+        loto_predictions = []
+        if guess["guess_number_loto"]:
+            loto_predictions = guess["guess_number_loto"].split("|")
+
+        return web.json_response(
+            {
+                "ok": True,
+                "data": {
+                    "guess_number": guess["guess_number"],
+                    "guess_number_loto": loto_predictions,
+                    "loto_count": len(loto_predictions),
+                },
+            }
+        )
+
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid user ID"}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@require_auth
+async def get_prediction_today(request):
+    """
+    GET /prediction/today/{userId}
+    Get today's predictions for a user (alias for /prediction/{userId})
+    Returns guess_number (1 time) and guess_number_loto (up to 3 times)
+    """
+    try:
+        user_id = int(request.match_info["userId"])
+
+        # Get today's guess
+        guess = await db.get_today_guess(user_id)
+
+        if not guess:
+            return web.json_response(
+                {
+                    "ok": True,
+                    "data": {
+                        "guess_number": None,
+                        "guess_number_loto": [],
+                        "loto_count": 0,
+                    },
+                }
+            )
+
+        # Parse guess_number_loto into array
+        loto_predictions = []
+        if guess["guess_number_loto"]:
+            loto_predictions = guess["guess_number_loto"].split("|")
+
+        return web.json_response(
+            {
+                "ok": True,
+                "data": {
+                    "guess_number": guess["guess_number"],
+                    "guess_number_loto": loto_predictions,
+                    "loto_count": len(loto_predictions),
+                },
+            }
+        )
+
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid user ID"}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
@@ -391,6 +641,10 @@ def create_app():
     app.router.add_route("PUT", "/balance/{userId}", update_balance)
     app.router.add_route("GET", "/withdraw-history/{userId}", get_withdraw_history)
     app.router.add_route("POST", "/withdraw-request", create_withdraw_request)
+    app.router.add_route("POST", "/prediction", create_prediction)
+    app.router.add_route("POST", "/prediction-loto", create_prediction_loto)
+    app.router.add_route("GET", "/prediction/{userId}", get_prediction)
+    app.router.add_route("GET", "/prediction/today/{userId}", get_prediction_today)
     return app
 
 

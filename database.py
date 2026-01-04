@@ -133,6 +133,13 @@ class Database:
                 """
             )
 
+            # Add guess_number_loto column to minigame table if it doesn't exist
+            await conn.execute(
+                """
+                ALTER TABLE minigame ADD COLUMN IF NOT EXISTS guess_number_loto TEXT;
+                """
+            )
+
         print("Tables checked & created successfully!")
 
     async def check_user_exist(self, user_id: int) -> bool:
@@ -282,7 +289,7 @@ class Database:
     async def get_today_guess(self, user_id: int):
         return await self.pool.fetchrow(
             """
-            SELECT guess_number
+            SELECT guess_number, guess_number_loto
             FROM minigame
             WHERE user_id = $1
             AND (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
@@ -291,6 +298,42 @@ class Database:
             """,
             user_id,
         )
+
+    async def update_guess_number_loto(
+        self, user_id: int, guess_number_loto: str, time_guess
+    ) -> bool:
+        """
+        Cập nhật guess_number_loto cho user hôm nay.
+        Nếu chưa có record thì tạo mới.
+        Return True nếu update thành công, False nếu insert mới
+        """
+        async with self.pool.acquire() as conn:
+            # Try update first
+            result = await conn.execute(
+                """
+                UPDATE minigame
+                SET guess_number_loto = $1
+                WHERE user_id = $2
+                AND (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                    (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                """,
+                guess_number_loto,
+                user_id,
+            )
+
+            # If no rows updated, insert new record
+            if result == "UPDATE 0":
+                await conn.execute(
+                    """
+                    INSERT INTO minigame (user_id, guess_number_loto, time_guess)
+                    VALUES ($1, $2, $3)
+                    """,
+                    user_id,
+                    guess_number_loto,
+                    time_guess,
+                )
+                return False
+            return True
 
     async def mark_user_active_today(self, user_id: int):
         async with self.pool.acquire() as conn:
