@@ -125,6 +125,7 @@ async def cors_middleware(request, handler):
     return response
 
 
+@require_auth
 async def validate(request):
     try:
         body = await request.json()
