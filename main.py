@@ -246,6 +246,25 @@ async def update_balance(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+async def get_withdraw_history(request):
+    """
+    GET /withdraw-history/{userId}
+    Returns withdrawal history for a user
+    """
+    try:
+        user_id = int(request.match_info["userId"])
+
+        # Get withdraw history from database
+        history = await db.get_withdraw_history(user_id)
+
+        return web.json_response({"ok": True, "data": history, "total": len(history)})
+
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid user ID"}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
@@ -254,6 +273,7 @@ def create_app():
     app.router.add_route("PUT", "/bank-account/{userId}", update_bank_account)
     app.router.add_route("GET", "/userInfo/{userId}", get_user_info)
     app.router.add_route("PUT", "/balance/{userId}", update_balance)
+    app.router.add_route("GET", "/withdraw-history/{userId}", get_withdraw_history)
     return app
 
 

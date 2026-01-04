@@ -388,5 +388,34 @@ class Database:
         async with self.pool.acquire() as conn:
             return await conn.fetchval(query)
 
+    async def get_withdraw_history(self, user_id: int):
+        """
+        Lấy lịch sử rút tiền của user.
+        Trả về danh sách các yêu cầu rút tiền, sắp xếp từ mới nhất.
+        """
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, user_id, amount, status, created_at, updated_at
+                FROM withdraw_requests
+                WHERE user_id = $1
+                ORDER BY created_at DESC
+                """,
+                user_id,
+            )
+            
+            result = []
+            for row in rows:
+                result.append({
+                    "id": row["id"],
+                    "user_id": row["user_id"],
+                    "amount": float(row["amount"]),
+                    "status": row["status"],
+                    "created_at": row["created_at"].strftime("%Y-%m-%d %H:%M:%S"),
+                    "updated_at": row["updated_at"].strftime("%Y-%m-%d %H:%M:%S") if row["updated_at"] else None,
+                })
+            
+            return result
+
 
 db = Database()
