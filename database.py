@@ -1,0 +1,392 @@
+import asyncpg
+from typing import Optional, Tuple
+import os
+
+
+class Database:
+    def __init__(self):
+        url = os.getenv("DATABASE_URL")
+
+        # Fix Railway: convert postgres:// → postgresql://
+        if url.startswith("postgres://"):
+            url = url.replace("postgres://", "postgresql://", 1)
+
+        # Fix lỗi xuống dòng
+        self.DATABASE_URL = url.strip()
+
+        self.pool = None
+
+    async def init(self):
+        print("Database Connection")
+        print("Attempting to connect to the database...")
+
+        # 🔥 BẮT BUỘC CHO RAILWAY → SSL REQUIRE
+        self.pool = await asyncpg.create_pool(
+            dsn=self.DATABASE_URL,
+            ssl="require",
+            timeout=10,  # tránh treo vô tận
+        )
+
+        print("Connected to PostgreSQL!")
+        await self.create_tables()
+
+    async def create_tables(self):
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id BIGINT PRIMARY KEY,
+                    balance FLOAT DEFAULT 0,
+                    wallet TEXT DEFAULT '',
+                    join_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """
+            )
+
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS invites (
+                    id SERIAL PRIMARY KEY,
+                    invited_user_id BIGINT UNIQUE NOT NULL,
+                    inviter_user_id BIGINT NOT NULL,
+                    rewarded BOOLEAN DEFAULT FALSE,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """
+            )
+
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS verify ( 
+                    user_id BIGINT PRIMARY KEY, 
+                    verified BOOLEAN DEFAULT FALSE, 
+                    pending_token TEXT 
+                    );
+            """
+            )
+
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS minigame (
+                    id SERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    guess_number CHAR(2) NOT NULL,
+                    time_guess TIMESTAMP NOT NULL
+                );
+                """
+            )
+
+            await conn.execute(
+                """
+            CREATE UNIQUE INDEX IF NOT EXISTS unique_guess_per_day
+            ON minigame (
+                user_id,
+                DATE(time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')
+            );
+            """
+            )
+
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS xsmb_result (
+                    result_date DATE PRIMARY KEY,
+                    win_number TEXT NOT NULL,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                );
+            """
+            )
+
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_activity (
+                user_id BIGINT,
+                active_date DATE,
+                PRIMARY KEY (user_id, active_date)
+            );
+            """
+            )
+
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS withdraw_requests (
+                id SERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL,
+                amount NUMERIC(15,2) NOT NULL,
+                status VARCHAR(20) DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP
+            );
+            """
+            )
+
+            # Add language column to users table if it doesn't exist
+            await conn.execute(
+                """
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT DEFAULT 'vi';
+                """
+            )
+
+        print("Tables checked & created successfully!")
+
+    async def check_user_exist(self, user_id: int) -> bool:
+        """Check if user exists in database"""
+        async with self.pool.acquire() as conn:
+            result = await conn.fetchval(
+                "SELECT user_id FROM users WHERE user_id = $1", user_id
+            )
+        return result is not None
+
+    async def get_user_data(self, user_id: int) -> Optional[dict]:
+        """Retrieve user data as a dictionary"""
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT user_id, balance, wallet, join_at, language FROM users WHERE user_id = $1",
+                user_id,
+            )
+        if row:
+            return {
+                "user_id": row["user_id"],
+                "balance": row["balance"],
+                "wallet": row["wallet"],
+                "join_date": row["join_at"].strftime("%Y-%m-%d"),
+                "language": row["language"],
+            }
+        return None
+
+    async def update_user_language(self, user_id: int, language: str) -> None:
+        """Update user's language preference"""
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE users SET language = $1 WHERE user_id = $2",
+                language, user_id
+            )
+
+    async def get_total_users(self) -> int:
+        async with self.pool.acquire() as conn:
+            return await conn.fetchval("SELECT COUNT(*) FROM users")
+
+    async def add_user(
+        self, user_id: int, balance: float = 0, wallet: str = ""
+    ) -> None:
+        """Insert a new user with optional balance and wallet. If user exists, do nothing."""
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO users (user_id, balance, wallet)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (user_id) DO NOTHING
+                """,
+                user_id,
+                balance,
+                wallet,
+            )
+
+    async def get_all_user_ids(self):
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch("SELECT user_id FROM users")
+            return [row["user_id"] for row in rows]
+
+    async def add_balance(self, user_id: int, amount: float) -> None:
+        """Add balance to user account"""
+        # Ensure user exists (creates if missing)
+        await self.add_user(user_id)
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """UPDATE users SET balance = balance + $1 WHERE user_id = $2""",
+                amount,
+                user_id,
+            )
+
+    async def update_wallet(self, user_id: int, wallet_value: str) -> None:
+        """Set user's wallet string. Creates user if missing."""
+        # Ensure user exists (creates if missing) and set provided wallet
+        await self.add_user(user_id)
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """UPDATE users SET wallet = $1 WHERE user_id = $2""",
+                wallet_value,
+                user_id,
+            )
+
+    async def create_user_if_not_exists(self, user_id: int):
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO verify (user_id)
+                VALUES ($1)
+                ON CONFLICT (user_id) DO NOTHING
+            """,
+                user_id,
+            )
+
+    async def set_pending_token(self, user_id: int, token: str):
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE verify
+                SET pending_token=$2
+                WHERE user_id=$1
+            """,
+                user_id,
+                token,
+            )
+
+    async def get_pending_token(self, user_id: int):
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT pending_token FROM verify WHERE user_id=$1
+            """,
+                user_id,
+            )
+            return row["pending_token"] if row else None
+
+    async def set_verified(self, user_id: int):
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE verify
+                SET verified=TRUE, pending_token=NULL
+                WHERE user_id=$1
+            """,
+                user_id,
+            )
+
+    async def is_verified(self, user_id: int) -> bool:
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT verified FROM verify WHERE user_id=$1
+            """,
+                user_id,
+            )
+            return row["verified"] if row else False
+
+    async def insert_minigame(self, user_id: int, guess_number: str, time_guess):
+        await self.pool.execute(
+            """
+            INSERT INTO minigame (user_id, guess_number, time_guess)
+            VALUES ($1, $2, $3)
+            """,
+            user_id,
+            guess_number,
+            time_guess,
+        )
+
+    async def get_today_guess(self, user_id: int):
+        return await self.pool.fetchrow(
+            """
+            SELECT guess_number
+            FROM minigame
+            WHERE user_id = $1
+            AND (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            LIMIT 1
+            """,
+            user_id,
+        )
+
+    async def mark_user_active_today(self, user_id: int):
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO user_activity (user_id, active_date)
+                VALUES (
+                    $1,
+                    (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                )
+                ON CONFLICT (user_id, active_date) DO NOTHING
+                """,
+                user_id,
+            )
+
+    async def get_today_active_users(self) -> int:
+        async with self.pool.acquire() as conn:
+            return await conn.fetchval(
+                """
+                SELECT COUNT(*)
+                FROM user_activity
+                WHERE active_date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                """
+            )
+
+    # Lấy active theo ngày bất kỳ
+    async def get_active_users_by_date(self, date_str: str) -> int:
+        async with self.pool.acquire() as conn:
+            return await conn.fetchval(
+                """
+                SELECT COUNT(*)
+                FROM user_activity
+                WHERE active_date = $1::date
+                """,
+                date_str,
+            )
+
+    async def add_invite_if_not_exists(self, uid, inviter_id):
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO invites (invited_user_id, inviter_user_id)
+                VALUES ($1, $2)
+                ON CONFLICT (invited_user_id) DO NOTHING
+            """,
+                uid,
+                inviter_id,
+            )
+
+    async def mark_withdraw_as_paid(self, withdraw_id: int) -> bool:
+        """
+        Đánh dấu yêu cầu rút tiền là đã thanh toán.
+        Chỉ update khi trạng thái đang là 'pending'.
+
+        return True  -> update thành công
+            False -> không tồn tại / đã xử lý trước đó
+        """
+        async with self.pool.acquire() as conn:
+            result = await conn.execute(
+                """
+                UPDATE withdraw_requests
+                SET status = 'paid'
+                WHERE id = $1
+                AND status = 'pending'
+                """,
+                withdraw_id,
+            )
+
+        # asyncpg trả về: 'UPDATE 1' hoặc 'UPDATE 0'
+        return result.endswith("1")
+
+    async def mark_withdraw_as_canceled(self, withdraw_id: int) -> bool:
+        """
+        Đánh dấu yêu cầu rút tiền là đã hủy.
+        Chỉ hủy khi trạng thái đang là 'pending'.
+
+        return True  -> hủy thành công
+            False -> không tồn tại / đã xử lý trước đó
+        """
+        async with self.pool.acquire() as conn:
+            result = await conn.execute(
+                """
+                UPDATE withdraw_requests
+                SET status = 'canceled'
+                WHERE id = $1
+                AND status = 'pending'
+                """,
+                withdraw_id,
+            )
+
+        # asyncpg trả về: 'UPDATE 1' hoặc 'UPDATE 0'
+        return result.endswith("1")
+
+    async def get_today_guess_users_count(self) -> int:
+        query = """
+            SELECT COUNT(DISTINCT user_id)
+            FROM minigame
+            WHERE (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+        """
+        async with self.pool.acquire() as conn:
+            return await conn.fetchval(query)
+
+
+db = Database()
