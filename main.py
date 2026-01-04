@@ -265,6 +265,68 @@ async def get_withdraw_history(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+async def create_withdraw_request(request):
+    """
+    POST /withdraw-request
+    Create a new withdrawal request
+    Request body: {userId, amount}
+    """
+    try:
+        body = await request.json()
+
+        user_id = body.get("userId")
+        amount = body.get("amount")
+
+        # Validate required fields
+        if user_id is None:
+            return web.json_response(
+                {"ok": False, "error": "userId is required"}, status=400
+            )
+
+        if amount is None:
+            return web.json_response(
+                {"ok": False, "error": "amount is required"}, status=400
+            )
+
+        # Validate types
+        try:
+            user_id = int(user_id)
+            amount = float(amount)
+        except (ValueError, TypeError):
+            return web.json_response(
+                {"ok": False, "error": "Invalid userId or amount format"}, status=400
+            )
+
+        # Validate amount
+        if amount <= 0:
+            return web.json_response(
+                {"ok": False, "error": "Amount must be greater than 0"}, status=400
+            )
+
+        # Create withdraw request
+        result = await db.create_withdraw_request(user_id, amount)
+
+        if not result["success"]:
+            return web.json_response(
+                {"ok": False, "error": result["error"], "details": result}, status=400
+            )
+
+        return web.json_response(
+            {
+                "ok": True,
+                "message": "Withdrawal request created successfully",
+                "data": {
+                    "request_id": result["request_id"],
+                    "amount": result["amount"],
+                    "new_balance": result["new_balance"],
+                },
+            }
+        )
+
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
@@ -274,6 +336,7 @@ def create_app():
     app.router.add_route("GET", "/userInfo/{userId}", get_user_info)
     app.router.add_route("PUT", "/balance/{userId}", update_balance)
     app.router.add_route("GET", "/withdraw-history/{userId}", get_withdraw_history)
+    app.router.add_route("POST", "/withdraw-request", create_withdraw_request)
     return app
 
 

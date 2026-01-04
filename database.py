@@ -157,8 +157,7 @@ class Database:
         """Update user's language preference"""
         async with self.pool.acquire() as conn:
             await conn.execute(
-                "UPDATE users SET language = $1 WHERE user_id = $2",
-                language, user_id
+                "UPDATE users SET language = $1 WHERE user_id = $2", language, user_id
             )
 
     async def get_total_users(self) -> int:
@@ -403,19 +402,78 @@ class Database:
                 """,
                 user_id,
             )
-            
+
             result = []
             for row in rows:
-                result.append({
-                    "id": row["id"],
-                    "user_id": row["user_id"],
-                    "amount": float(row["amount"]),
-                    "status": row["status"],
-                    "created_at": row["created_at"].strftime("%Y-%m-%d %H:%M:%S"),
-                    "updated_at": row["updated_at"].strftime("%Y-%m-%d %H:%M:%S") if row["updated_at"] else None,
-                })
-            
+                result.append(
+                    {
+                        "id": row["id"],
+                        "user_id": row["user_id"],
+                        "amount": float(row["amount"]),
+                        "status": row["status"],
+                        "created_at": row["created_at"].strftime("%Y-%m-%d %H:%M:%S"),
+                        "updated_at": (
+                            row["updated_at"].strftime("%Y-%m-%d %H:%M:%S")
+                            if row["updated_at"]
+                            else None
+                        ),
+                    }
+                )
+
             return result
+
+    async def create_withdraw_request(self, user_id: int, amount: float) -> dict:
+        """
+        Tạo yêu cầu rút tiền mới.
+        Kiểm tra balance của user, nếu đủ thì trừ tiền và tạo yêu cầu.
+        Return: {"success": True, "request_id": id} nếu thành công
+                {"success": False, "error": message} nếu thất bại
+        """
+        async with self.pool.acquire() as conn:
+            # Check user balance
+            user_data = await conn.fetchrow(
+                "SELECT balance FROM users WHERE user_id = $1", user_id
+            )
+
+            if not user_data:
+                return {"success": False, "error": "User not found"}
+
+            current_balance = float(user_data["balance"])
+
+            if current_balance < amount:
+                return {
+                    "success": False,
+                    "error": "Insufficient balance",
+                    "current_balance": current_balance,
+                    "requested_amount": amount,
+                }
+
+            # Start transaction
+            async with conn.transaction():
+                # Deduct balance
+                await conn.execute(
+                    "UPDATE users SET balance = balance - $1 WHERE user_id = $2",
+                    amount,
+                    user_id,
+                )
+
+                # Create withdraw request
+                request_id = await conn.fetchval(
+                    """
+                    INSERT INTO withdraw_requests (user_id, amount, status)
+                    VALUES ($1, $2, 'pending')
+                    RETURNING id
+                    """,
+                    user_id,
+                    amount,
+                )
+
+            return {
+                "success": True,
+                "request_id": request_id,
+                "amount": amount,
+                "new_balance": current_balance - amount,
+            }
 
 
 db = Database()
