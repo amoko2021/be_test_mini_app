@@ -136,7 +136,7 @@ class Database:
             # Add guess_number_loto column to minigame table if it doesn't exist
             await conn.execute(
                 """
-                ALTER TABLE minigame ADD COLUMN IF NOT EXISTS guess_number_loto TEXT;
+                ALTER TABLE minigame ADD COLUMN IF NOT EXISTS guess_number_loto CHAR(2);
                 """
             )
 

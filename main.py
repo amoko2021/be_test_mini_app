@@ -464,15 +464,14 @@ async def create_prediction(request):
 async def create_prediction_loto(request):
     """
     POST /prediction-loto
-    Create a new prediction for guess_number_loto (nhiều số lô tô)
-    Request body: {userId, guessNumbers} - guessNumbers có thể là string "24,35,45" hoặc array
-    Tối đa 3 lần dự đoán mỗi ngày
+    Create a new prediction for guess_number_loto (số lô tô)
+    Request body: {userId, guessNumber}
     """
     try:
         body = await request.json()
 
         user_id = body.get("userId")
-        guess_numbers = body.get("guessNumbers")
+        guess_number = body.get("guessNumber")
 
         # Validate required fields
         if user_id is None:
@@ -480,52 +479,38 @@ async def create_prediction_loto(request):
                 {"ok": False, "error": "userId is required"}, status=400
             )
 
-        if guess_numbers is None:
+        if guess_number is None:
             return web.json_response(
-                {"ok": False, "error": "guessNumbers is required"}, status=400
+                {"ok": False, "error": "guessNumber is required"}, status=400
             )
 
         # Validate types
         try:
             user_id = int(user_id)
-
-            # Convert to string if it's an array
-            if isinstance(guess_numbers, list):
-                guess_numbers_str = ",".join(str(n).strip() for n in guess_numbers)
-            else:
-                guess_numbers_str = str(guess_numbers).strip()
-
+            guess_number = str(guess_number).strip()
         except (ValueError, TypeError):
             return web.json_response(
-                {"ok": False, "error": "Invalid userId or guessNumbers format"},
+                {"ok": False, "error": "Invalid userId or guessNumber format"},
                 status=400,
             )
 
-        # Validate guess_numbers format (each number must be 2 digits)
-        numbers = [n.strip() for n in guess_numbers_str.split(",")]
-        for num in numbers:
-            if not num.isdigit() or len(num) != 2:
-                return web.json_response(
-                    {
-                        "ok": False,
-                        "error": f"Each number must be 2 digits (00-99). Invalid: {num}",
-                    },
-                    status=400,
-                )
+        # Validate guess_number format (must be 2 digits: 00-99)
+        if not guess_number.isdigit() or len(guess_number) != 2:
+            return web.json_response(
+                {"ok": False, "error": "guessNumber must be a 2-digit number (00-99)"},
+                status=400,
+            )
 
         # Get current time in Asia/Ho_Chi_Minh timezone
         tz = pytz.timezone("Asia/Ho_Chi_Minh")
         current_time = datetime.now(tz)
 
         # Update or insert prediction
-        result = await db.update_guess_number_loto(
-            user_id, guess_numbers_str, current_time
-        )
+        result = await db.update_guess_number_loto(user_id, guess_number, current_time)
 
         if not result["success"]:
             return web.json_response(
-                {"ok": False, "error": result["message"], "count": result["count"]},
-                status=400,
+                {"ok": False, "error": result["message"]}, status=400
             )
 
         return web.json_response(
@@ -534,8 +519,7 @@ async def create_prediction_loto(request):
                 "message": result["message"],
                 "data": {
                     "user_id": user_id,
-                    "guess_numbers_loto": guess_numbers_str,
-                    "prediction_count": result["count"],
+                    "guess_number_loto": guess_number,
                     "time_guess": current_time.strftime("%Y-%m-%d %H:%M:%S"),
                 },
             }
@@ -562,18 +546,12 @@ async def get_prediction(request):
                 {"ok": False, "error": "No prediction found for today"}, status=404
             )
 
-        # Parse guess_number_loto into array
-        loto_predictions = []
-        if guess["guess_number_loto"]:
-            loto_predictions = guess["guess_number_loto"].split("|")
-
         return web.json_response(
             {
                 "ok": True,
                 "data": {
                     "guess_number": guess["guess_number"],
-                    "guess_number_loto": loto_predictions,
-                    "loto_count": len(loto_predictions),
+                    "guess_number_loto": guess["guess_number_loto"],
                 },
             }
         )
@@ -588,8 +566,8 @@ async def get_prediction(request):
 async def get_prediction_today(request):
     """
     GET /prediction/today/{userId}
-    Get today's predictions for a user (alias for /prediction/{userId})
-    Returns guess_number (1 time) and guess_number_loto (up to 3 times)
+    Get today's predictions for a user
+    Returns guess_number and guess_number_loto (both single 2-digit numbers)
     """
     try:
         user_id = int(request.match_info["userId"])
@@ -603,24 +581,17 @@ async def get_prediction_today(request):
                     "ok": True,
                     "data": {
                         "guess_number": None,
-                        "guess_number_loto": [],
-                        "loto_count": 0,
+                        "guess_number_loto": None,
                     },
                 }
             )
-
-        # Parse guess_number_loto into array
-        loto_predictions = []
-        if guess["guess_number_loto"]:
-            loto_predictions = guess["guess_number_loto"].split("|")
 
         return web.json_response(
             {
                 "ok": True,
                 "data": {
                     "guess_number": guess["guess_number"],
-                    "guess_number_loto": loto_predictions,
-                    "loto_count": len(loto_predictions),
+                    "guess_number_loto": guess["guess_number_loto"],
                 },
             }
         )
