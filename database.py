@@ -133,6 +133,13 @@ class Database:
                 """
             )
 
+            # Add bank_info column to withdraw_requests table if it doesn't exist
+            await conn.execute(
+                """
+                ALTER TABLE withdraw_requests ADD COLUMN IF NOT EXISTS bank_info TEXT;
+                """
+            )
+
             # Add updated_at column to withdraw_requests table if it doesn't exist
             await conn.execute(
                 """
@@ -505,7 +512,7 @@ class Database:
         async with self.pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                SELECT id, user_id, amount, status, created_at, updated_at
+                SELECT id, user_id, amount, status, created_at, updated_at, bank_info
                 FROM withdraw_requests
                 WHERE user_id = $1
                 ORDER BY created_at DESC
@@ -527,12 +534,13 @@ class Database:
                             if row["updated_at"]
                             else None
                         ),
+                        "bank_info": row["bank_info"],
                     }
                 )
 
             return result
 
-    async def create_withdraw_request(self, user_id: int, amount: float) -> dict:
+    async def create_withdraw_request(self, user_id: int, amount: float, bank_info: str = None) -> dict:
         """
         Tạo yêu cầu rút tiền mới.
         Kiểm tra balance của user, nếu đủ thì trừ tiền và tạo yêu cầu.
@@ -570,12 +578,13 @@ class Database:
                 # Create withdraw request
                 request_id = await conn.fetchval(
                     """
-                    INSERT INTO withdraw_requests (user_id, amount, status)
-                    VALUES ($1, $2, 'pending')
+                    INSERT INTO withdraw_requests (user_id, amount, status, bank_info)
+                    VALUES ($1, $2, 'pending', $3)
                     RETURNING id
                     """,
                     user_id,
                     amount,
+                    bank_info,
                 )
 
             return {

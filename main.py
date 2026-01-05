@@ -326,13 +326,14 @@ async def create_withdraw_request(request):
     """
     POST /withdraw-request
     Create a new withdrawal request
-    Request body: {userId, amount}
+    Request body: {userId, amount, bankAccount: {accountName, accountNumber, bankName}}
     """
     try:
         body = await request.json()
 
         user_id = body.get("userId")
         amount = body.get("amount")
+        bank_account = body.get("bankAccount")
 
         # Validate required fields
         if user_id is None:
@@ -360,8 +361,18 @@ async def create_withdraw_request(request):
                 {"ok": False, "error": "Amount must be greater than 0"}, status=400
             )
 
+        # Parse bank account information
+        bank_info = None
+        if bank_account:
+            account_name = bank_account.get("accountName", "").strip()
+            account_number = bank_account.get("accountNumber", "").strip()
+            bank_name = bank_account.get("bankName", "").strip()
+
+            if account_name and account_number and bank_name:
+                bank_info = f"{account_name} - {account_number} - {bank_name}"
+
         # Create withdraw request
-        result = await db.create_withdraw_request(user_id, amount)
+        result = await db.create_withdraw_request(user_id, amount, bank_info)
 
         if not result["success"]:
             return web.json_response(
