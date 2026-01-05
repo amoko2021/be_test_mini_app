@@ -283,15 +283,32 @@ class Database:
             return row["verified"] if row else False
 
     async def insert_minigame(self, user_id: int, guess_number: str, time_guess):
-        await self.pool.execute(
-            """
-            INSERT INTO minigame (user_id, guess_number, time_guess)
-            VALUES ($1, $2, $3)
-            """,
-            user_id,
-            guess_number,
-            time_guess,
-        )
+        """Insert or update guess_number for today. If record exists, update it."""
+        async with self.pool.acquire() as conn:
+            # Try to update first
+            result = await conn.execute(
+                """
+                UPDATE minigame
+                SET guess_number = $1
+                WHERE user_id = $2
+                AND (time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date =
+                    (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                """,
+                guess_number,
+                user_id,
+            )
+            
+            # If no rows updated, insert new record
+            if result == "UPDATE 0":
+                await conn.execute(
+                    """
+                    INSERT INTO minigame (user_id, guess_number, time_guess)
+                    VALUES ($1, $2, $3)
+                    """,
+                    user_id,
+                    guess_number,
+                    time_guess,
+                )
 
     async def get_today_guess(self, user_id: int):
         return await self.pool.fetchrow(
@@ -312,8 +329,7 @@ class Database:
         """
         Cập nhật guess_number_loto cho user hôm nay.
         Nếu chưa có record thì tạo mới.
-        Return {"success": True, "message": ...} nếu thành công
-               {"success": False, "message": ...} nếu thất bại
+        Return {"success": True, "message": ...}
         """
         async with self.pool.acquire() as conn:
             # Try update first
