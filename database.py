@@ -70,7 +70,7 @@ class Database:
                 CREATE TABLE IF NOT EXISTS minigame (
                     id SERIAL PRIMARY KEY,
                     user_id BIGINT NOT NULL,
-                    guess_number CHAR(2) NOT NULL,
+                    guess_number CHAR(2),
                     time_guess TIMESTAMP NOT NULL
                 );
                 """
@@ -84,6 +84,13 @@ class Database:
                 DATE(time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')
             );
             """
+            )
+
+            # Drop NOT NULL constraint from guess_number if it exists
+            await conn.execute(
+                """
+                ALTER TABLE minigame ALTER COLUMN guess_number DROP NOT NULL;
+                """
             )
 
             await conn.execute(
@@ -301,11 +308,12 @@ class Database:
 
     async def update_guess_number_loto(
         self, user_id: int, guess_number_loto: str, time_guess
-    ) -> bool:
+    ) -> dict:
         """
         Cập nhật guess_number_loto cho user hôm nay.
         Nếu chưa có record thì tạo mới.
-        Return True nếu update thành công, False nếu insert mới
+        Return {"success": True, "message": ...} nếu thành công
+               {"success": False, "message": ...} nếu thất bại
         """
         async with self.pool.acquire() as conn:
             # Try update first
@@ -332,8 +340,14 @@ class Database:
                     guess_number_loto,
                     time_guess,
                 )
-                return False
-            return True
+                return {
+                    "success": True,
+                    "message": "Loto prediction created successfully",
+                }
+            return {
+                "success": True,
+                "message": "Loto prediction updated successfully",
+            }
 
     async def mark_user_active_today(self, user_id: int):
         async with self.pool.acquire() as conn:
