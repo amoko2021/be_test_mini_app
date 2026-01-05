@@ -333,7 +333,7 @@ async def create_withdraw_request(request):
 
         user_id = body.get("userId")
         amount = body.get("amount")
-        bank_account = body.get("bankAccount")
+        bank_account = body.get("bank_account")
 
         # Validate required fields
         if user_id is None:
