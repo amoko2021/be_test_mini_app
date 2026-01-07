@@ -154,6 +154,35 @@ class Database:
                 """
             )
 
+            # Create logs table
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS logs (
+                    id SERIAL PRIMARY KEY,
+                    level VARCHAR(20) NOT NULL,
+                    message TEXT NOT NULL,
+                    error_name TEXT,
+                    error_message TEXT,
+                    error_stack TEXT,
+                    error_code TEXT,
+                    error_config JSONB,
+                    error_response JSONB,
+                    context JSONB,
+                    user_info JSONB,
+                    device_info JSONB,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                );
+                """
+            )
+
+            # Create index for faster queries
+            await conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_logs_level ON logs(level);
+                CREATE INDEX IF NOT EXISTS idx_logs_created_at ON logs(created_at DESC);
+                """
+            )
+
         print("Tables checked & created successfully!")
 
     async def check_user_exist(self, user_id: int) -> bool:
@@ -593,6 +622,47 @@ class Database:
                 "amount": amount,
                 "new_balance": current_balance - amount,
             }
+
+    async def insert_log(
+        self,
+        level: str,
+        message: str,
+        error: dict = None,
+        context: dict = None,
+        user_info: dict = None,
+        device_info: dict = None,
+    ) -> int:
+        """
+        Insert a log entry from frontend.
+        Return: log_id
+        """
+        import json
+
+        async with self.pool.acquire() as conn:
+            log_id = await conn.fetchval(
+                """
+                INSERT INTO logs (
+                    level, message, 
+                    error_name, error_message, error_stack, error_code, error_config, error_response,
+                    context, user_info, device_info
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                RETURNING id
+                """,
+                level,
+                message,
+                error.get("name") if error else None,
+                error.get("message") if error else None,
+                error.get("stack") if error else None,
+                error.get("code") if error else None,
+                json.dumps(error.get("config")) if error and error.get("config") else None,
+                json.dumps(error.get("response")) if error and error.get("response") else None,
+                json.dumps(context) if context else None,
+                json.dumps(user_info) if user_info else None,
+                json.dumps(device_info) if device_info else None,
+            )
+
+            return log_id
 
 
 db = Database()

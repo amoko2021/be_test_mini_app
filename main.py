@@ -633,6 +633,67 @@ async def get_invites(request):
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
+async def receive_logs(request):
+    """
+    POST /api/logs
+    Receive logs from frontend application
+    Request body: {
+        level: 'error' | 'warn' | 'info',
+        message: string,
+        error: {name, message, stack, code, config, response} (optional),
+        context: object (optional),
+        user: object (optional),
+        device: object (optional)
+    }
+    """
+    try:
+        body = await request.json()
+
+        # Validate required fields
+        level = body.get("level", "info")
+        message = body.get("message", "")
+
+        if not message:
+            return web.json_response(
+                {"ok": False, "error": "message is required"}, status=400
+            )
+
+        # Validate level
+        if level not in ["error", "warn", "info"]:
+            level = "info"
+
+        # Extract optional fields
+        error = body.get("error")
+        context = body.get("context")
+        user_info = body.get("user")
+        device_info = body.get("device")
+
+        # Insert log into database
+        log_id = await db.insert_log(
+            level=level,
+            message=message,
+            error=error,
+            context=context,
+            user_info=user_info,
+            device_info=device_info,
+        )
+
+        return web.json_response(
+            {
+                "ok": True,
+                "message": "Log received successfully",
+                "log_id": log_id,
+            }
+        )
+
+    except Exception as e:
+        # Even if logging fails, return success to prevent frontend errors
+        print(f"Error saving log: {e}")
+        return web.json_response(
+            {"ok": True, "message": "Log received (error storing)"}
+        )
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
@@ -648,6 +709,8 @@ def create_app():
     app.router.add_route("GET", "/prediction/{userId}", get_prediction)
     app.router.add_route("GET", "/prediction/today/{userId}", get_prediction_today)
     app.router.add_route("GET", "/invites/{userId}", get_invites)
+    app.router.add_route("POST", "/api/logs", receive_logs)
+    app.router.add_route("OPTIONS", "/api/logs", lambda r: web.Response())
     return app
 
 
