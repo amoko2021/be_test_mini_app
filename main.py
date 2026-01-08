@@ -14,14 +14,29 @@ BOT_TOKEN = os.getenv("BOT_TOKEN")
 
 
 def validate_init_data(init_data: str, bot_token: str, max_age=86400):
+    # Debug: Check BOT_TOKEN
+    if not bot_token:
+        print("❌ ERROR: BOT_TOKEN is not configured!")
+        raise ValueError("BOT_TOKEN not configured")
+    
+    print(f"🔍 Validating init_data (length: {len(init_data)})")
+    
     data = parse_qs(init_data)
 
     if "hash" not in data:
+        print("❌ ERROR: Missing hash in init_data")
         raise ValueError("Missing hash")
 
     received_hash = data.pop("hash")[0]
+    
+    # Debug: Log fields present in data
+    print(f"📋 Fields in init_data: {sorted(data.keys())}")
 
     data_check_string = "\n".join(f"{k}={v[0]}" for k, v in sorted(data.items()))
+    
+    # Debug: Log data_check_string info
+    print(f"📝 Data check string length: {len(data_check_string)}")
+    print(f"📝 Data check string preview: {data_check_string[:100]}...")
 
     secret_key = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
 
@@ -29,12 +44,28 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
         secret_key, data_check_string.encode(), hashlib.sha256
     ).hexdigest()
 
+    # Debug: Compare hashes
+    print(f"🔐 Received hash:   {received_hash}")
+    print(f"🔐 Calculated hash: {calculated_hash}")
+    
     if calculated_hash != received_hash:
+        print("❌ HASH MISMATCH!")
         raise ValueError("Invalid hash")
+    
+    print("✅ Hash validation passed")
 
     auth_date = int(data.get("auth_date", [0])[0])
-    if time.time() - auth_date > max_age:
+    current_time = time.time()
+    age = current_time - auth_date
+    
+    print(f"⏰ Auth date: {auth_date}, Current: {int(current_time)}, Age: {int(age)}s")
+    
+    if age > max_age:
+        print(f"❌ Data expired! Age: {int(age)}s > Max: {max_age}s")
         raise ValueError("Data expired")
+    
+    if auth_date > current_time + 60:
+        print(f"⚠️  Warning: auth_date is in the future (clock skew: {int(auth_date - current_time)}s)")
 
     parsed = {}
     for k, v in data.items():
@@ -43,6 +74,7 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
         except Exception:
             parsed[k] = v[0]
 
+    print("✅ Init data validation successful")
     return parsed
 
 
