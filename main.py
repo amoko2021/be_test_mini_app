@@ -781,12 +781,74 @@ async def handle_postback(request):
         try:
             user_id_int = int(user_id)
             amount_float = float(amount_local)
+            status_int = int(status)
         except ValueError as e:
             return web.json_response(
-                {"ok": False, "error": f"Invalid user_id or amount_local: {str(e)}"},
+                {
+                    "ok": False,
+                    "error": f"Invalid user_id, amount_local, or status: {str(e)}",
+                },
                 status=400,
             )
 
+        # Handle status=2 (transaction reversal/cancellation)
+        if status_int == 2:
+            # Get the original transaction
+            original_transaction = await db.get_transaction(trans_id)
+
+            if not original_transaction:
+                return web.json_response(
+                    {
+                        "ok": False,
+                        "error": "Original transaction not found",
+                        "trans_id": trans_id,
+                    },
+                    status=404,
+                )
+
+            # Only reverse if the original transaction was status=1
+            if original_transaction["status"] == 1:
+                original_amount = original_transaction["amount"]
+                original_user_id = original_transaction["user_id"]
+
+                # Subtract the amount from user balance
+                await db.subtract_balance(original_user_id, original_amount)
+
+                # Update transaction status to 2 (reversed)
+                await db.store_transaction(
+                    trans_id=trans_id,
+                    user_id=original_user_id,
+                    amount=original_amount,
+                    amount_usd=float(amount_usd) if amount_usd else 0,
+                    status=2,
+                    trans_type=original_transaction["type"],
+                )
+
+                print(
+                    f"🔄 Reversed transaction {trans_id}: Subtracted {original_amount} from user {original_user_id}"
+                )
+
+                return web.json_response(
+                    {
+                        "ok": True,
+                        "message": "Transaction reversed successfully",
+                        "trans_id": trans_id,
+                        "user_id": original_user_id,
+                        "amount_reversed": original_amount,
+                    }
+                )
+            else:
+                # Transaction was already reversed or in different status
+                return web.json_response(
+                    {
+                        "ok": True,
+                        "message": "Transaction already reversed or not applicable",
+                        "trans_id": trans_id,
+                        "original_status": original_transaction["status"],
+                    }
+                )
+
+        # Handle status=1 (new transaction or confirmation)
         # Determine if we should add balance based on type and amount
         should_add_balance = False
         message = ""
@@ -815,6 +877,17 @@ async def handle_postback(request):
         if should_add_balance:
             # Add balance to user
             await db.add_balance(user_id_int, amount_float)
+
+            # Store transaction
+            await db.store_transaction(
+                trans_id=trans_id,
+                user_id=user_id_int,
+                amount=amount_float,
+                amount_usd=float(amount_usd) if amount_usd else 0,
+                status=1,
+                trans_type=postback_type,
+            )
+
             print(f"✅ Added {amount_float} to user {user_id_int} - {message}")
 
             return web.json_response(
@@ -828,6 +901,16 @@ async def handle_postback(request):
                 }
             )
         else:
+            # Store transaction even if no balance added (for tracking)
+            await db.store_transaction(
+                trans_id=trans_id,
+                user_id=user_id_int,
+                amount=0,
+                amount_usd=float(amount_usd) if amount_usd else 0,
+                status=1,
+                trans_type=postback_type,
+            )
+
             print(f"ℹ️ No balance added - {message} (amount: {amount_float})")
             return web.json_response(
                 {
