@@ -20,9 +20,6 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
         raise ValueError("Missing hash")
 
     received_hash = data.pop("hash")[0]
-    
-    # Remove signature field if present (not part of hash validation)
-    data.pop("signature", None)
 
     data_check_string = "\n".join(f"{k}={v[0]}" for k, v in sorted(data.items()))
 
