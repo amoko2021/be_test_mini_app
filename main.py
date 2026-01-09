@@ -322,12 +322,13 @@ async def update_balance(request):
 
         # Add balance to user (creates user if not exists)
         await db.add_balance(user_id, amount)
-        async with aiohttp.ClientSession() as session:
-            await send_telegram_message(
-                session,
-                SUB_CHANNEL_ID,
-                f"🎉 User {user_id} vừa nhận được {amount} khi tham gia làm nhiệm vụ tại bot @ket_qua_xsmb_bot.",
-            )
+        if amount > 5000:
+            async with aiohttp.ClientSession() as session:
+                await send_telegram_message(
+                    session,
+                    SUB_CHANNEL_ID,
+                    f"🎉 User {user_id} vừa nhận được {amount} khi tham gia làm nhiệm vụ tại bot @ket_qua_xsmb_bot.",
+                )
 
         # Get updated user data
         user_data = await db.get_user_data(user_id)
@@ -442,6 +443,7 @@ async def create_withdraw_request(request):
     except Exception as e:
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
+
 async def send_telegram_message(
     session: aiohttp.ClientSession,
     chat_id: int,
@@ -486,7 +488,6 @@ async def send_telegram_message(
                 timeout=10,
             ) as resp:
                 response_data = await resp.json()
-                
 
         except Exception as e:
             print(f"Error sending Telegram message: {e}")
