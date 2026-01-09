@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 class ErrorHandlerMiddleware:
     """Middleware for handling exceptions and returning standardized error responses."""
 
+    @web.middleware
     async def __call__(
         self,
         request: web.Request,

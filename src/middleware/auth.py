@@ -36,6 +36,7 @@ class AuthMiddleware:
             "/postback",
         ]
 
+    @web.middleware
     async def __call__(
         self,
         request: web.Request,

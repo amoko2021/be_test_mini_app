@@ -26,6 +26,7 @@ class RateLimiterMiddleware:
         self.auth_limit = settings.rate_limit_auth_requests
         self.withdraw_limit = settings.rate_limit_withdraw_requests
 
+    @web.middleware
     async def __call__(
         self,
         request: web.Request,

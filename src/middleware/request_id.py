@@ -17,6 +17,7 @@ class RequestIDMiddleware:
     """Middleware for request ID generation and tracking."""
 
     @staticmethod
+    @web.middleware
     async def __call__(
         request: web.Request,
         handler: Callable,
