@@ -106,6 +106,17 @@ class Settings(BaseSettings):
             url = url.replace("postgres://", "postgresql://", 1)
         return url.strip()
 
+    # Backwards-compatibility properties for older codepaths that expect
+    # `server_host` / `server_port` attributes (used in main_refactored.py
+    # and src/api/app.py).
+    @property
+    def server_host(self) -> str:
+        return self.api_host
+
+    @property
+    def server_port(self) -> int:
+        return self.api_port
+
 
 # Create settings instance
 settings = Settings()

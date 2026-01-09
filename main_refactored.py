@@ -35,10 +35,10 @@ def main() -> None:
     """Main entry point."""
     logger.info(
         f"🚀 Starting Telegram Mini App Backend v1.0\n"
-        f"📊 Environment: {settings.environment}\n"
+        f"📊 Environment: {settings.app_env}\n"
         f"🗄️  Database: {settings.database_url[:50]}...\n"
         f"💾 Cache: {settings.redis_url[:50]}...\n"
-        f"🤖 Telegram Bot: {settings.telegram_bot_token[:10]}...\n"
+        f"🤖 Telegram Bot: {settings.bot_token[:10]}...\n"
     )
 
     try:
