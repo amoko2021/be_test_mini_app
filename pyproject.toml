@@ -2,8 +2,9 @@
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
-[project]
+[tool.poetry]
 name = "telegram-mini-app"
+package-mode = false
 version = "2.0.0"
 description = "Vietnamese lottery mini-game Telegram bot backend - Production-grade architecture"
 authors = [{name = "Development Team"}]
