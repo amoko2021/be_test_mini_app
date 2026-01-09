@@ -183,6 +183,30 @@ class Database:
                 """
             )
 
+            # Create transactions table for survey postbacks
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS transactions (
+                    trans_id TEXT PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    amount NUMERIC(15,2) NOT NULL,
+                    amount_usd NUMERIC(15,2),
+                    status SMALLINT NOT NULL,
+                    type TEXT,
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                );
+                """
+            )
+
+            # Create index for faster queries
+            await conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
+                CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at DESC);
+                """
+            )
+
         print("Tables checked & created successfully!")
 
     async def check_user_exist(self, user_id: int) -> bool:
@@ -252,6 +276,64 @@ class Database:
                 amount,
                 user_id,
             )
+
+    async def subtract_balance(self, user_id: int, amount: float) -> None:
+        """Subtract balance from user account (for transaction reversals)"""
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """UPDATE users SET balance = balance - $1 WHERE user_id = $2""",
+                amount,
+                user_id,
+            )
+
+    async def store_transaction(
+        self,
+        trans_id: str,
+        user_id: int,
+        amount: float,
+        amount_usd: float,
+        status: int,
+        trans_type: str,
+    ) -> None:
+        """Store or update a transaction"""
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO transactions (trans_id, user_id, amount, amount_usd, status, type, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, NOW())
+                ON CONFLICT (trans_id) 
+                DO UPDATE SET 
+                    status = EXCLUDED.status,
+                    updated_at = NOW()
+                """,
+                trans_id,
+                user_id,
+                amount,
+                amount_usd,
+                status,
+                trans_type,
+            )
+
+    async def get_transaction(self, trans_id: str) -> Optional[dict]:
+        """Get transaction by trans_id"""
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """SELECT trans_id, user_id, amount, amount_usd, status, type, created_at, updated_at 
+                   FROM transactions WHERE trans_id = $1""",
+                trans_id,
+            )
+        if row:
+            return {
+                "trans_id": row["trans_id"],
+                "user_id": row["user_id"],
+                "amount": float(row["amount"]),
+                "amount_usd": float(row["amount_usd"]) if row["amount_usd"] else None,
+                "status": row["status"],
+                "type": row["type"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+        return None
 
     async def update_wallet(self, user_id: int, wallet_value: str) -> None:
         """Set user's wallet string. Creates user if missing."""
@@ -333,7 +415,7 @@ class Database:
                 guess_number,
                 user_id,
             )
-            
+
             # If no rows updated, insert new record
             if result == "UPDATE 0":
                 await conn.execute(
@@ -569,7 +651,9 @@ class Database:
 
             return result
 
-    async def create_withdraw_request(self, user_id: int, amount: float, bank_info: str = None) -> dict:
+    async def create_withdraw_request(
+        self, user_id: int, amount: float, bank_info: str = None
+    ) -> dict:
         """
         Tạo yêu cầu rút tiền mới.
         Kiểm tra balance của user, nếu đủ thì trừ tiền và tạo yêu cầu.
@@ -655,8 +739,16 @@ class Database:
                 error.get("message") if error else None,
                 error.get("stack") if error else None,
                 error.get("code") if error else None,
-                json.dumps(error.get("config")) if error and error.get("config") else None,
-                json.dumps(error.get("response")) if error and error.get("response") else None,
+                (
+                    json.dumps(error.get("config"))
+                    if error and error.get("config")
+                    else None
+                ),
+                (
+                    json.dumps(error.get("response"))
+                    if error and error.get("response")
+                    else None
+                ),
                 json.dumps(context) if context else None,
                 json.dumps(user_info) if user_info else None,
                 json.dumps(device_info) if device_info else None,

@@ -11,6 +11,9 @@ from datetime import datetime
 import pytz
 import asyncio
 
+# App secure hash for postback validation
+APP_SECURE_HASH = "7kvhJ8lE03UyvH9vvXiG2k90em4UcPrB"
+
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
@@ -22,9 +25,9 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
     if not bot_token:
         print("❌ ERROR: BOT_TOKEN is not configured!")
         raise ValueError("BOT_TOKEN not configured")
-    
+
     print(f"🔍 Validating init_data (length: {len(init_data)})")
-    
+
     data = parse_qs(init_data)
 
     if "hash" not in data:
@@ -32,12 +35,12 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
         raise ValueError("Missing hash")
 
     received_hash = data.pop("hash")[0]
-    
+
     # Debug: Log fields present in data
     print(f"📋 Fields in init_data: {sorted(data.keys())}")
 
     data_check_string = "\n".join(f"{k}={v[0]}" for k, v in sorted(data.items()))
-    
+
     # Debug: Log data_check_string info
     print(f"📝 Data check string length: {len(data_check_string)}")
     print(f"📝 Data check string preview: {data_check_string[:100]}...")
@@ -51,25 +54,27 @@ def validate_init_data(init_data: str, bot_token: str, max_age=86400):
     # Debug: Compare hashes
     print(f"🔐 Received hash:   {received_hash}")
     print(f"🔐 Calculated hash: {calculated_hash}")
-    
+
     if calculated_hash != received_hash:
         print("❌ HASH MISMATCH!")
         raise ValueError("Invalid hash")
-    
+
     print("✅ Hash validation passed")
 
     auth_date = int(data.get("auth_date", [0])[0])
     current_time = time.time()
     age = current_time - auth_date
-    
+
     print(f"⏰ Auth date: {auth_date}, Current: {int(current_time)}, Age: {int(age)}s")
-    
+
     if age > max_age:
         print(f"❌ Data expired! Age: {int(age)}s > Max: {max_age}s")
         raise ValueError("Data expired")
-    
+
     if auth_date > current_time + 60:
-        print(f"⚠️  Warning: auth_date is in the future (clock skew: {int(auth_date - current_time)}s)")
+        print(
+            f"⚠️  Warning: auth_date is in the future (clock skew: {int(auth_date - current_time)}s)"
+        )
 
     parsed = {}
     for k, v in data.items():
@@ -796,6 +801,203 @@ async def receive_logs(request):
         )
 
 
+async def handle_postback(request):
+    """
+    Handle postback from survey platform
+    Validates secure_hash and adds money to user if completed
+    """
+    try:
+        # Get parameters from query string
+        params = request.rel_url.query
+
+        status = params.get("status")
+        trans_id = params.get("trans_id")
+        user_id = params.get("user_id")
+        subid_1 = params.get("subid_1")
+        subid_2 = params.get("subid_2")
+        amount_local = params.get("amount_local")
+        amount_usd = params.get("amount_usd")
+        ip_click = params.get("ip_click")
+        postback_type = params.get("type")
+        secure_hash = params.get("secure_hash")
+
+        # Log received postback
+        print(
+            f"📩 Postback received: trans_id={trans_id}, user_id={user_id}, amount_local={amount_local}, status={status}"
+        )
+
+        # Validate required fields
+        if not all([trans_id, user_id, amount_local, secure_hash]):
+            return web.json_response(
+                {"ok": False, "error": "Missing required parameters"}, status=400
+            )
+
+        # Validate secure_hash using MD5
+        expected_hash = hashlib.md5(
+            f"{trans_id}-{APP_SECURE_HASH}".encode()
+        ).hexdigest()
+
+        if secure_hash != expected_hash:
+            print(
+                f"❌ Invalid hash! Expected: {expected_hash}, Received: {secure_hash}"
+            )
+            return web.json_response(
+                {"ok": False, "error": "Invalid secure_hash"}, status=403
+            )
+
+        print(f"✅ Hash validation passed")
+
+        # Convert user_id and amount_local to proper types
+        try:
+            user_id_int = int(user_id)
+            amount_float = float(amount_local)
+            status_int = int(status)
+        except ValueError as e:
+            return web.json_response(
+                {
+                    "ok": False,
+                    "error": f"Invalid user_id, amount_local, or status: {str(e)}",
+                },
+                status=400,
+            )
+
+        # Handle status=2 (transaction reversal/cancellation)
+        if status_int == 2:
+            # Get the original transaction
+            original_transaction = await db.get_transaction(trans_id)
+
+            if not original_transaction:
+                return web.json_response(
+                    {
+                        "ok": False,
+                        "error": "Original transaction not found",
+                        "trans_id": trans_id,
+                    },
+                    status=404,
+                )
+
+            # Only reverse if the original transaction was status=1
+            if original_transaction["status"] == 1:
+                original_amount = original_transaction["amount"]
+                original_user_id = original_transaction["user_id"]
+
+                # Subtract the amount from user balance
+                await db.subtract_balance(original_user_id, original_amount)
+
+                # Update transaction status to 2 (reversed)
+                await db.store_transaction(
+                    trans_id=trans_id,
+                    user_id=original_user_id,
+                    amount=original_amount,
+                    amount_usd=float(amount_usd) if amount_usd else 0,
+                    status=2,
+                    trans_type=original_transaction["type"],
+                )
+
+                print(
+                    f"🔄 Reversed transaction {trans_id}: Subtracted {original_amount} from user {original_user_id}"
+                )
+
+                return web.json_response(
+                    {
+                        "ok": True,
+                        "message": "Transaction reversed successfully",
+                        "trans_id": trans_id,
+                        "user_id": original_user_id,
+                        "amount_reversed": original_amount,
+                    }
+                )
+            else:
+                # Transaction was already reversed or in different status
+                return web.json_response(
+                    {
+                        "ok": True,
+                        "message": "Transaction already reversed or not applicable",
+                        "trans_id": trans_id,
+                        "original_status": original_transaction["status"],
+                    }
+                )
+
+        # Handle status=1 (new transaction or confirmation)
+        # Determine if we should add balance based on type and amount
+        should_add_balance = False
+        message = ""
+
+        if postback_type == "complete":
+            # Complete = successful survey completion
+            should_add_balance = amount_float > 0
+            message = "Survey completed"
+        elif postback_type == "out":
+            # Out with amount > 0 = screenout with bonus ($0.01)
+            # Out with amount = 0 = normal screenout, no reward
+            if amount_float > 0:
+                should_add_balance = True
+                message = "Screenout with bonus"
+            else:
+                message = "Screenout without bonus"
+        elif postback_type == "bonus":
+            # Bonus = survey rating reward ($0.01)
+            should_add_balance = amount_float > 0
+            message = "Survey rating bonus"
+        else:
+            # Unknown type, but still process if amount > 0
+            should_add_balance = amount_float > 0
+            message = f"Unknown type: {postback_type}"
+
+        if should_add_balance:
+            # Add balance to user
+            await db.add_balance(user_id_int, amount_float)
+
+            # Store transaction
+            await db.store_transaction(
+                trans_id=trans_id,
+                user_id=user_id_int,
+                amount=amount_float,
+                amount_usd=float(amount_usd) if amount_usd else 0,
+                status=1,
+                trans_type=postback_type,
+            )
+
+            print(f"✅ Added {amount_float} to user {user_id_int} - {message}")
+
+            return web.json_response(
+                {
+                    "ok": True,
+                    "message": f"Postback processed successfully - {message}",
+                    "trans_id": trans_id,
+                    "user_id": user_id_int,
+                    "amount_added": amount_float,
+                    "type": postback_type,
+                }
+            )
+        else:
+            # Store transaction even if no balance added (for tracking)
+            await db.store_transaction(
+                trans_id=trans_id,
+                user_id=user_id_int,
+                amount=0,
+                amount_usd=float(amount_usd) if amount_usd else 0,
+                status=1,
+                trans_type=postback_type,
+            )
+
+            print(f"ℹ️ No balance added - {message} (amount: {amount_float})")
+            return web.json_response(
+                {
+                    "ok": True,
+                    "message": f"Received but no balance added - {message}",
+                    "trans_id": trans_id,
+                    "type": postback_type,
+                }
+            )
+
+    except Exception as e:
+        print(f"❌ Error processing postback: {str(e)}")
+        return web.json_response(
+            {"ok": False, "error": f"Server error: {str(e)}"}, status=500
+        )
+
+
 def create_app():
     app = web.Application(middlewares=[cors_middleware])
     app.router.add_route("POST", "/validate", validate)
@@ -813,6 +1015,7 @@ def create_app():
     app.router.add_route("GET", "/invites/{userId}", get_invites)
     app.router.add_route("POST", "/api/logs", receive_logs)
     app.router.add_route("OPTIONS", "/api/logs", lambda r: web.Response())
+    app.router.add_route("GET", "/postback", handle_postback)
     return app
 
 
