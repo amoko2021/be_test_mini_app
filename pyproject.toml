@@ -9,8 +9,7 @@ version = "2.0.0"
 description = "Vietnamese lottery mini-game Telegram bot backend - Production-grade architecture"
 authors = [{name = "Development Team"}]
 readme = "README.md"
-requires-python = "^3.11"
-license = {text = "MIT"}
+license = "MIT"
 
 [tool.poetry.dependencies]
 python = "^3.11"
