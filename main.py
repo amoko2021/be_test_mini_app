@@ -327,7 +327,6 @@ async def update_balance(request):
                 session,
                 SUB_CHANNEL_ID,
                 f"🎉 User {user_id} vừa nhận được {amount} khi tham gia làm nhiệm vụ tại bot @ket_qua_xsmb_bot.",
-                with_inline_webapp = True
             )
 
         # Get updated user data
