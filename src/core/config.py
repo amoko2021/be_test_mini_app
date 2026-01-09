@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -17,6 +18,8 @@ class Settings(BaseSettings):
     # Server
     api_host: str = "0.0.0.0"
     api_port: int = 8000
+    server_host: str = "0.0.0.0"  # Alias for api_host
+    server_port: int = 8000  # Alias for api_port
 
     # Database
     database_url: str
@@ -34,7 +37,9 @@ class Settings(BaseSettings):
 
     # Telegram
     bot_token: str
-    sub_channel_id: int
+    telegram_bot_token: str = ""  # Alias for bot_token
+    sub_channel_id: int = 0
+    telegram_sub_channel_id: int = 0  # Alias for sub_channel_id
     app_secure_hash: str
 
     # Cache TTL (in seconds)
@@ -45,6 +50,10 @@ class Settings(BaseSettings):
 
     # Rate Limiting
     rate_limit_enabled: bool = True
+    rate_limit_requests: int = 100  # Default requests per window
+    rate_limit_window_seconds: int = 60  # Default window in seconds
+    rate_limit_auth_requests: int = 20  # Auth endpoint limit
+    rate_limit_withdraw_requests: int = 5  # Withdraw endpoint limit
     rate_limit_default: str = "100/minute"
     rate_limit_auth: str = "20/minute"
     rate_limit_withdraw: str = "5/minute"
@@ -65,6 +74,23 @@ class Settings(BaseSettings):
 
     # Auth
     auth_max_age: int = 86400  # 24 hours for init data validity
+
+    @model_validator(mode="after")
+    def sync_aliases(self):
+        """Sync aliased fields to ensure consistency."""
+        # Sync server aliases
+        if self.api_host != "0.0.0.0":
+            self.server_host = self.api_host
+        if self.api_port != 8000:
+            self.server_port = self.api_port
+        
+        # Sync telegram aliases
+        if self.bot_token:
+            self.telegram_bot_token = self.bot_token
+        if self.sub_channel_id != 0:
+            self.telegram_sub_channel_id = self.sub_channel_id
+        
+        return self
 
     class Config:
         """Pydantic config."""
