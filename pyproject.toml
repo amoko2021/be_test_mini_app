@@ -7,7 +7,7 @@ name = "telegram-mini-app"
 package-mode = false
 version = "2.0.0"
 description = "Vietnamese lottery mini-game Telegram bot backend - Production-grade architecture"
-authors = [{name = "Development Team"}]
+authors = ["Development Team <dev@example.com>"]
 readme = "README.md"
 license = "MIT"
 
