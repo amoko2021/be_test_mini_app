@@ -26,10 +26,7 @@ from src.core.config import settings
 from src.core.logging import setup_logging
 
 # Configure logging
-setup_logging(
-    level=settings.log_level,
-    json_format=settings.log_json_format,
-)
+setup_logging()
 
 logger = logging.getLogger(__name__)
 
