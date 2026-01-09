@@ -5,12 +5,16 @@ import json
 import os
 from urllib.parse import parse_qs
 from aiohttp import web
+import aiohttp
 from database import db
 from datetime import datetime
 import pytz
+import asyncio
 
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
+SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
+TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 
 def validate_init_data(init_data: str, bot_token: str, max_age=86400):
@@ -426,6 +430,57 @@ async def create_withdraw_request(request):
     except Exception as e:
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
+async def send_telegram_message(
+    session: aiohttp.ClientSession,
+    chat_id: int,
+    text: str,
+    with_keyboard: bool = False,
+    with_inline_webapp: bool = False,
+):
+    async with SEND_SEM:
+        try:
+            payload = {
+                "chat_id": chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+            }
+
+            if with_keyboard:
+                payload["reply_markup"] = {
+                    "keyboard": [
+                        ["Tài khoản"],
+                        ["🎯 Xổ số hôm nay", "🎁Dự đoán XSMB"],
+                        ["Mời bạn bè nhận thưởng"],
+                    ],
+                    "resize_keyboard": True,
+                }
+            if with_inline_webapp:
+                payload["reply_markup"] = {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "Tham gia",
+                                "web_app": {
+                                    "url": "https://tele-web-app-production-81db.up.railway.app"
+                                },
+                            }
+                        ]
+                    ]
+                }
+
+            async with session.post(
+                f"{TELEGRAM_API}/sendMessage",
+                json=payload,
+                timeout=10,
+            ) as resp:
+                response_data = await resp.json()
+                
+
+        except Exception as e:
+            print(f"Error sending Telegram message: {e}")
+
+        await asyncio.sleep(0.04)  # chống 429
+
 
 @require_auth
 async def create_prediction(request):
@@ -486,6 +541,21 @@ async def create_prediction(request):
 
         # Insert prediction
         await db.insert_minigame(user_id, guess_number, current_time)
+
+        invite = await db.get_invite(user_id)
+
+        if invite and not invite["rewarded"]:
+            inviter_id = invite["inviter_user_id"]
+
+            if inviter_id != user_id:
+                await db.add_balance(inviter_id, 1000)
+                await db.mark_invite_rewarded(user_id)
+                async with aiohttp.ClientSession() as session:
+                    await send_telegram_message(
+                        session,
+                        inviter_id,
+                        f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
+                    )
 
         return web.json_response(
             {
