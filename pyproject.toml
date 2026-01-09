@@ -23,8 +23,7 @@ pydantic = "^2.5"
 pydantic-settings = "^2.1"
 
 # Caching & Queue
-redis = "^5.0"
-aioredis = "^2.0"
+redis = {extras = ["hiredis"], version = "^5.0"}
 
 # Database Migrations
 alembic = "^1.13"

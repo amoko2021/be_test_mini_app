@@ -2,8 +2,7 @@
 
 from typing import Any, Optional
 
-import aioredis
-from aioredis import Redis
+import redis.asyncio as redis
 
 from src.core.config import settings
 from src.core.logging import logger
@@ -14,10 +13,10 @@ class Cache:
 
     def __init__(self):
         """Initialize cache manager."""
-        self._redis: Optional[Redis] = None
+        self._redis: Optional[redis.Redis] = None
 
     @property
-    def redis(self) -> Redis:
+    def redis(self) -> redis.Redis:
         """Get the Redis connection.
 
         Returns:
@@ -35,7 +34,7 @@ class Cache:
         try:
             logger.info(f"Initializing Redis connection to {settings.redis_url}")
 
-            self._redis = await aioredis.from_url(
+            self._redis = redis.from_url(
                 settings.redis_url,
                 db=settings.redis_db,
                 encoding="utf-8",
@@ -54,7 +53,7 @@ class Cache:
     async def close(self) -> None:
         """Close Redis connection."""
         if self._redis:
-            await self._redis.close()
+            await self._redis.aclose()
             logger.info("Redis connection closed")
 
     async def get(self, key: str) -> Optional[Any]:
