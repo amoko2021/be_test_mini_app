@@ -18,6 +18,7 @@ APP_SECURE_HASH = "7kvhJ8lE03UyvH9vvXiG2k90em4UcPrB"
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 SEND_SEM = asyncio.Semaphore(25)  # rate-limit Telegram
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
+SUB_CHANNEL_ID = int(os.getenv("SUB_CHANNEL_ID", "-1001783558982"))
 
 
 def validate_init_data(init_data: str, bot_token: str, max_age=86400):
@@ -321,6 +322,13 @@ async def update_balance(request):
 
         # Add balance to user (creates user if not exists)
         await db.add_balance(user_id, amount)
+        async with aiohttp.ClientSession() as session:
+            await send_telegram_message(
+                session,
+                user_id,
+                f"🎉 User {user_id} vừa nhận được {amount} khi tham gia làm nhiệm vụ tại bot @ket_qua_xsmb_bot.",
+                with_inline_webapp = True
+            )
 
         # Get updated user data
         user_data = await db.get_user_data(user_id)
@@ -561,7 +569,6 @@ async def create_prediction(request):
                         inviter_id,
                         f"🎉 Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
                     )
-
         return web.json_response(
             {
                 "ok": True,
