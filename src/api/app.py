@@ -105,11 +105,11 @@ async def on_startup(app: web.Application) -> None:
 
     try:
         # Initialize database
-        await db.initialize()
+        await db.init()
         logger.info("✅ Database pool initialized")
 
         # Initialize cache
-        await cache.initialize()
+        await cache.init()
         logger.info("✅ Cache initialized")
 
         logger.info("✅ Application startup complete")
