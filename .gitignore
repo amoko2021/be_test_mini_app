@@ -1,0 +1,33 @@
+node_modules/
+venv/
+.venv/
+env/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+.env
+.env.local
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.ipynb_checkpoints/
+.gradleignore
+
+# Legacy code backups
+old_main.py
+old_database.py
+
+# Local development
+*.log
+*.pid
