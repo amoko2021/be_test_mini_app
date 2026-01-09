@@ -16,12 +16,11 @@ from src.api.routes import auth, banking, predictions, referrals, users, webhook
 from src.core.config import settings
 from src.core.database import db
 from src.core.cache import cache
+from src.core.logging import logger, setup_logging
 from src.middleware.auth import AuthMiddleware
 from src.middleware.error_handler import ErrorHandlerMiddleware
 from src.middleware.rate_limiter import RateLimiterMiddleware
 from src.middleware.request_id import RequestIDMiddleware
-
-logger = logging.getLogger(__name__)
 
 
 def create_app() -> web.Application:
@@ -156,6 +155,9 @@ def run_app(host: str = "0.0.0.0", port: int = 8000) -> None:
         host: Host to bind to
         port: Port to listen on
     """
+    # Setup logging first
+    setup_logging()
+    
     app = create_app()
 
     logger.info(f"🌐 Starting server on {host}:{port}")
