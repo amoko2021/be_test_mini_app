@@ -1,4 +1,6 @@
 aiohttp
+aiohttp-compress
 asyncpg
 python-dateutil
 pytz
+redis

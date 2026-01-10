@@ -1,6 +1,7 @@
 import asyncpg
 from typing import Optional, Tuple
 import os
+from cache import cache
 
 
 class Database:
@@ -21,10 +22,16 @@ class Database:
         print("Attempting to connect to the database...")
 
         # 🔥 BẮT BUỘC CHO RAILWAY → SSL REQUIRE
+        # Optimized pool settings for high concurrency
         self.pool = await asyncpg.create_pool(
             dsn=self.DATABASE_URL,
             ssl="require",
-            timeout=10,  # tránh treo vô tận
+            min_size=10,  # Minimum connections
+            max_size=50,  # Maximum connections for high load
+            timeout=10,  # Connection timeout
+            command_timeout=30,  # Query timeout
+            max_queries=50000,  # Queries per connection before recycling
+            max_inactive_connection_lifetime=300,  # Recycle idle connections
         )
 
         print("Connected to PostgreSQL!")
@@ -207,6 +214,32 @@ class Database:
                 """
             )
 
+            # Additional performance indexes
+            await conn.execute(
+                """
+                -- Index for faster user lookups
+                CREATE INDEX IF NOT EXISTS idx_users_balance ON users(balance DESC);
+                
+                -- Index for faster withdraw queries
+                CREATE INDEX IF NOT EXISTS idx_withdraw_user_status ON withdraw_requests(user_id, status);
+                CREATE INDEX IF NOT EXISTS idx_withdraw_created ON withdraw_requests(created_at DESC);
+                
+                -- Index for faster minigame queries
+                CREATE INDEX IF NOT EXISTS idx_minigame_user_time ON minigame(user_id, time_guess DESC);
+                CREATE INDEX IF NOT EXISTS idx_minigame_date ON minigame((time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date);
+                
+                -- Index for faster invite queries
+                CREATE INDEX IF NOT EXISTS idx_invites_inviter ON invites(inviter_user_id, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_invites_rewarded ON invites(rewarded) WHERE rewarded = FALSE;
+                
+                -- Index for user activity
+                CREATE INDEX IF NOT EXISTS idx_user_activity_date ON user_activity(active_date DESC);
+                
+                -- Index for transaction lookups
+                CREATE INDEX IF NOT EXISTS idx_transactions_user_status ON transactions(user_id, status);
+                """
+            )
+
         print("Tables checked & created successfully!")
 
     async def check_user_exist(self, user_id: int) -> bool:
@@ -218,20 +251,29 @@ class Database:
         return result is not None
 
     async def get_user_data(self, user_id: int) -> Optional[dict]:
-        """Retrieve user data as a dictionary"""
+        """Retrieve user data as a dictionary with caching"""
+        # Try cache first
+        cache_key = f"user:{user_id}"
+        cached = await cache.get(cache_key)
+        if cached:
+            return cached
+
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT user_id, balance, wallet, join_at, language FROM users WHERE user_id = $1",
                 user_id,
             )
         if row:
-            return {
+            data = {
                 "user_id": row["user_id"],
                 "balance": row["balance"],
                 "wallet": row["wallet"],
                 "join_date": row["join_at"].strftime("%Y-%m-%d"),
                 "language": row["language"],
             }
+            # Cache for 2 minutes
+            await cache.set(cache_key, data, ttl=120)
+            return data
         return None
 
     async def update_user_language(self, user_id: int, language: str) -> None:
@@ -276,6 +318,8 @@ class Database:
                 amount,
                 user_id,
             )
+        # Invalidate cache
+        await cache.delete(f"user:{user_id}")
 
     async def subtract_balance(self, user_id: int, amount: float) -> None:
         """Subtract balance from user account (for transaction reversals)"""
@@ -345,6 +389,8 @@ class Database:
                 wallet_value,
                 user_id,
             )
+        # Invalidate cache
+        await cache.delete(f"user:{user_id}")
 
     async def create_user_if_not_exists(self, user_id: int):
         async with self.pool.acquire() as conn:
@@ -429,7 +475,13 @@ class Database:
                 )
 
     async def get_today_guess(self, user_id: int):
-        return await self.pool.fetchrow(
+        # Try cache first
+        cache_key = f"guess:today:{user_id}"
+        cached = await cache.get(cache_key)
+        if cached:
+            return cached
+
+        row = await self.pool.fetchrow(
             """
             SELECT guess_number, guess_number_loto
             FROM minigame
@@ -440,6 +492,13 @@ class Database:
             """,
             user_id,
         )
+
+        if row:
+            data = dict(row)
+            # Cache for 5 minutes
+            await cache.set(cache_key, data, ttl=300)
+            return data
+        return row
 
     async def update_guess_number_loto(
         self, user_id: int, guess_number_loto: str, time_guess
@@ -758,15 +817,22 @@ class Database:
 
     async def get_invite(self, uid):
         async with self.pool.acquire() as conn:
-            return await conn.fetchrow("""
+            return await conn.fetchrow(
+                """
                 SELECT * FROM invites WHERE invited_user_id=$1
-            """, uid)
+            """,
+                uid,
+            )
 
     async def mark_invite_rewarded(self, uid):
         async with self.pool.acquire() as conn:
-            await conn.execute("""
+            await conn.execute(
+                """
                 UPDATE invites SET rewarded=TRUE
                 WHERE invited_user_id=$1
-            """, uid)
+            """,
+                uid,
+            )
+
 
 db = Database()

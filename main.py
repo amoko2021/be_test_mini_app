@@ -7,9 +7,12 @@ from urllib.parse import parse_qs
 from aiohttp import web
 import aiohttp
 from database import db
+from cache import cache
+from rate_limiter import rate_limit_middleware
 from datetime import datetime
 import pytz
 import asyncio
+from aiohttp_compress import compress_middleware
 
 # App secure hash for postback validation
 APP_SECURE_HASH = "7kvhJ8lE03UyvH9vvXiG2k90em4UcPrB"
@@ -808,6 +811,32 @@ async def receive_logs(request):
         )
 
 
+async def health_check(request):
+    """
+    GET /health
+    Health check endpoint for monitoring
+    """
+    try:
+        # Check database connection
+        db_status = "ok" if db.pool else "error"
+
+        # Check cache connection
+        cache_status = "ok" if cache.enabled else "disabled"
+
+        return web.json_response(
+            {
+                "status": "healthy",
+                "database": db_status,
+                "cache": cache_status,
+                "timestamp": datetime.now(
+                    pytz.timezone("Asia/Ho_Chi_Minh")
+                ).isoformat(),
+            }
+        )
+    except Exception as e:
+        return web.json_response({"status": "unhealthy", "error": str(e)}, status=503)
+
+
 async def handle_postback(request):
     """
     Handle postback from survey platform
@@ -1006,7 +1035,15 @@ async def handle_postback(request):
 
 
 def create_app():
-    app = web.Application(middlewares=[cors_middleware])
+    # Add compression and rate limiting middlewares
+    app = web.Application(
+        middlewares=[
+            compress_middleware,  # Compress responses (gzip)
+            rate_limit_middleware,  # Rate limiting
+            cors_middleware,  # CORS
+        ]
+    )
+    app.router.add_route("GET", "/health", health_check)
     app.router.add_route("POST", "/validate", validate)
     app.router.add_route("OPTIONS", "/validate", lambda r: web.Response())
     app.router.add_route("GET", "/bank-account/{userId}", get_bank_account)
@@ -1027,8 +1064,9 @@ def create_app():
 
 
 async def init_app():
-    """Initialize database connection before starting the app"""
+    """Initialize database and cache connections before starting the app"""
     await db.init()
+    await cache.init()
 
 
 if __name__ == "__main__":
