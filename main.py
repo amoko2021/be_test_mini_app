@@ -3,6 +3,7 @@ import hashlib
 import time
 import json
 import os
+import zlib
 from urllib.parse import parse_qs
 from aiohttp import web
 import aiohttp
@@ -12,7 +13,6 @@ from rate_limiter import rate_limit_middleware
 from datetime import datetime
 import pytz
 import asyncio
-from aiohttp_compress import compress_middleware
 
 # App secure hash for postback validation
 APP_SECURE_HASH = "7kvhJ8lE03UyvH9vvXiG2k90em4UcPrB"
@@ -153,6 +153,61 @@ def require_auth(handler):
             )
 
     return wrapper
+
+
+# 🔥 Compression middleware
+@web.middleware
+async def compression_middleware(request, handler):
+    """
+    Compress response with gzip if client supports it
+    Handles edge cases like OPTIONS, empty responses, etc.
+    """
+    response = await handler(request)
+
+    # Skip compression for:
+    # - Non-200 status codes that might not have body
+    # - OPTIONS requests
+    # - Responses that are already compressed
+    # - Small responses (< 1KB)
+    if (
+        request.method == "OPTIONS"
+        or response.status in [204, 304]
+        or "Content-Encoding" in response.headers
+        or not isinstance(response, web.Response)
+    ):
+        return response
+
+    # Check if client accepts gzip
+    accept_encoding = request.headers.get("Accept-Encoding", "")
+    if "gzip" not in accept_encoding.lower():
+        return response
+
+    # Only compress text-based content
+    content_type = response.content_type
+    if not any(
+        ct in content_type
+        for ct in ["text/", "application/json", "application/javascript"]
+    ):
+        return response
+
+    # Get response body
+    if hasattr(response, "body") and response.body:
+        body = response.body
+
+        # Only compress if body is larger than 1KB
+        if len(body) < 1024:
+            return response
+
+        # Compress the body
+        compressed_body = zlib.compress(body, level=6)
+
+        # Only use compressed version if it's actually smaller
+        if len(compressed_body) < len(body):
+            response.body = compressed_body
+            response.headers["Content-Encoding"] = "gzip"
+            response.headers["Content-Length"] = str(len(compressed_body))
+
+    return response
 
 
 # 🔥 CORS middleware
@@ -1038,7 +1093,7 @@ def create_app():
     # Add compression and rate limiting middlewares
     app = web.Application(
         middlewares=[
-            compress_middleware,  # Compress responses (gzip)
+            compression_middleware,  # Compress responses (gzip)
             rate_limit_middleware,  # Rate limiting
             cors_middleware,  # CORS
         ]
