@@ -215,29 +215,37 @@ class Database:
             )
 
             # Additional performance indexes
+            # Create indexes one by one to avoid syntax errors
             await conn.execute(
-                """
-                -- Index for faster user lookups
-                CREATE INDEX IF NOT EXISTS idx_users_balance ON users(balance DESC);
-                
-                -- Index for faster withdraw queries
-                CREATE INDEX IF NOT EXISTS idx_withdraw_user_status ON withdraw_requests(user_id, status);
-                CREATE INDEX IF NOT EXISTS idx_withdraw_created ON withdraw_requests(created_at DESC);
-                
-                -- Index for faster minigame queries
-                CREATE INDEX IF NOT EXISTS idx_minigame_user_time ON minigame(user_id, time_guess DESC);
-                CREATE INDEX IF NOT EXISTS idx_minigame_date ON minigame((time_guess AT TIME ZONE 'Asia/Ho_Chi_Minh')::date);
-                
-                -- Index for faster invite queries
-                CREATE INDEX IF NOT EXISTS idx_invites_inviter ON invites(inviter_user_id, created_at DESC);
-                CREATE INDEX IF NOT EXISTS idx_invites_rewarded ON invites(rewarded) WHERE rewarded = FALSE;
-                
-                -- Index for user activity
-                CREATE INDEX IF NOT EXISTS idx_user_activity_date ON user_activity(active_date DESC);
-                
-                -- Index for transaction lookups
-                CREATE INDEX IF NOT EXISTS idx_transactions_user_status ON transactions(user_id, status);
-                """
+                "CREATE INDEX IF NOT EXISTS idx_users_balance ON users(balance DESC);"
+            )
+
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_withdraw_user_status ON withdraw_requests(user_id, status);"
+            )
+
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_withdraw_created ON withdraw_requests(created_at DESC);"
+            )
+
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_minigame_user_time ON minigame(user_id, time_guess DESC);"
+            )
+
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_invites_inviter ON invites(inviter_user_id, created_at DESC);"
+            )
+
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_invites_rewarded ON invites(rewarded) WHERE rewarded = FALSE;"
+            )
+
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_user_activity_date ON user_activity(active_date DESC);"
+            )
+
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_transactions_user_status ON transactions(user_id, status);"
             )
 
         print("Tables checked & created successfully!")
