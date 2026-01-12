@@ -4,6 +4,7 @@ Loads from environment variables with type validation.
 """
 
 from functools import lru_cache
+from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,30 @@ class Settings(BaseSettings):
     # Required settings
     bot_token: str
     database_url: str
+
+    # Webhook settings (for Telegram bot)
+    webhook_path: str = "/webhook"
+    webhook_secret: str = "your-secret-token"
+    railway_public_domain: Optional[str] = None
+
+    # Bot settings
+    bot_link: str = "https://t.me/your_bot"
+    channel_id: str = "-1001234567890"
+    admin_id: int = 0
+    welcome_bonus: int = 0
+    invite_bonus: int = 0
+    reward_amount: int = 25000
+    loto_reward_per_hit: int = 5000
+
+    # WebApp URL
+    webapp_url: str = "https://tele-web-app-production-81db.up.railway.app"
+    
+    # XSMB Results API
+    result_url_v2: str = "https://your-api.com/results"
+
+    # Admin
+    admin_token: str = "admin123"
+    admin_dashboard_url: str = ""
 
     # Optional settings with defaults
     sub_channel_id: int = -1001783558982
@@ -47,6 +72,16 @@ class Settings(BaseSettings):
         if url.startswith("postgres://"):
             url = url.replace("postgres://", "postgresql://", 1)
         return url
+
+    @property
+    def webhook_url(self) -> Optional[str]:
+        """Full webhook URL for Telegram bot."""
+        if self.railway_public_domain:
+            domain = self.railway_public_domain
+            if not domain.startswith("https://"):
+                domain = f"https://{domain}"
+            return f"{domain}{self.webhook_path}"
+        return None
 
 
 @lru_cache

@@ -43,52 +43,70 @@ class LogRepository(BaseRepository):
             json.dumps(device_info) if device_info else None,
         )
 
-    async def get_recent(self, limit: int = 100) -> list[dict]:
-        """Get recent log entries."""
-        rows = await self.fetch_all(
-            """
-            SELECT id, level, message, error_name, error_message, created_at
-            FROM logs
-            ORDER BY created_at DESC
-            LIMIT $1
-            """,
-            limit,
+    async def get_logs(
+        self,
+        level: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0,
+        search: Optional[str] = None
+    ) -> dict:
+        """Get logs with filtering and pagination."""
+        conditions = []
+        params = []
+        param_count = 1
+
+        if level:
+            conditions.append(f"level = ${param_count}")
+            params.append(level)
+            param_count += 1
+
+        if search:
+            conditions.append(f"message ILIKE ${param_count}")
+            params.append(f"%{search}%")
+            param_count += 1
+
+        where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
+
+        # Get total count
+        total = await self.fetch_value(
+            f"SELECT COUNT(*) FROM logs {where_clause}",
+            *params
         )
 
-        return [
-            {
-                "id": row["id"],
-                "level": row["level"],
-                "message": row["message"],
-                "error_name": row["error_name"],
-                "error_message": row["error_message"],
-                "created_at": row["created_at"].isoformat(),
-            }
-            for row in rows
-        ]
-
-    async def get_by_level(self, level: str, limit: int = 100) -> list[dict]:
-        """Get log entries by level."""
+        # Get logs
         rows = await self.fetch_all(
-            """
-            SELECT id, level, message, error_name, error_message, created_at
-            FROM logs
-            WHERE level = $1
-            ORDER BY created_at DESC
-            LIMIT $2
+            f"""
+            SELECT * FROM logs
+            {where_clause}
+            ORDER BY created_at DESC, id DESC
+            LIMIT ${param_count} OFFSET ${param_count + 1}
             """,
-            level,
+            *params,
             limit,
+            offset
         )
 
-        return [
-            {
-                "id": row["id"],
-                "level": row["level"],
-                "message": row["message"],
-                "error_name": row["error_name"],
-                "error_message": row["error_message"],
-                "created_at": row["created_at"].isoformat(),
-            }
-            for row in rows
-        ]
+        # Get stats
+        stats = await self.fetch_all(
+            "SELECT level, COUNT(*) as count FROM logs GROUP BY level"
+        )
+        stats_dict = {row['level']: row['count'] for row in stats}
+        stats_dict['total'] = total
+
+        return {
+            'logs': [dict(row) for row in rows],
+            'total': total,
+            'stats': stats_dict
+        }
+
+    async def clear_old_logs(self, days: int = 7) -> int:
+        """Delete logs older than specified days."""
+        result = await self.execute(
+            f"DELETE FROM logs WHERE created_at < NOW() - INTERVAL '{days} days'"
+        )
+        # result is like "DELETE 123"
+        try:
+            return int(result.split()[-1])
+        except (IndexError, ValueError):
+            return 0
+
