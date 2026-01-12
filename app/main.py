@@ -33,26 +33,48 @@ import app.core.database as database_module
 from app.bot.handlers.commands import handle_start, handle_xsmb, handle_invite
 from app.jobs.xsmb_job import check_xsmb_result_job
 from app.bot.handlers.callbacks import (
-    check_channel, check_join_bonus, change_wallet, change_page,
-    pick_number, confirm_guess, withdraw_money, admin_withdraw_confirm,
-    admin_withdraw_decline, settings_callback, language_callback,
-    receive_decline_reason, receive_wallet
+    check_channel,
+    check_join_bonus,
+    change_wallet,
+    change_page,
+    pick_number,
+    confirm_guess,
+    withdraw_money,
+    admin_withdraw_confirm,
+    admin_withdraw_decline,
+    settings_callback,
+    language_callback,
+    receive_decline_reason,
+    receive_wallet,
 )
 from app.bot.handlers.texts import (
-    handle_text_xsmb_hom_nay, handle_text_account, 
-    handle_text_guess_number, handle_text_settings
+    handle_text_xsmb_hom_nay,
+    handle_text_account,
+    handle_text_guess_number,
+    handle_text_settings,
 )
 from app.bot.handlers.admin import (
-    handle_admin_manager, callback_admin_stats, callback_send_message_to_user,
-    callback_admin_send_broadcast, callback_admin_check_user_info,
-    callback_admin_add_balance_to_user, callback_admin_send_channel_join_message,
-    receive_broadcast_message, receive_user_id_for_message, send_message_to_user,
-    receive_user_id_to_check_info, receive_id_to_add_balance, receive_amount_to_add
+    handle_admin_manager,
+    callback_admin_stats,
+    callback_send_message_to_user,
+    callback_admin_send_broadcast,
+    callback_admin_check_user_info,
+    callback_admin_add_balance_to_user,
+    callback_admin_send_channel_join_message,
+    receive_broadcast_message,
+    receive_user_id_for_message,
+    send_message_to_user,
+    receive_user_id_to_check_info,
+    receive_id_to_add_balance,
+    receive_amount_to_add,
 )
 from app.bot.states.states import ChangeWalletState, GuessState
 from app.bot.states.admin_states import (
-    SendMessageState, SendMessageToUserState, SendIdToCheckInfo, 
-    SendAmountToAdd, DeclineWithdrawState
+    SendMessageState,
+    SendMessageToUserState,
+    SendIdToCheckInfo,
+    SendAmountToAdd,
+    DeclineWithdrawState,
 )
 
 logging.basicConfig(
@@ -72,7 +94,7 @@ scheduler: AsyncIOScheduler = None
 
 def setup_bot_handlers(dp: Dispatcher, pool):
     """Register all bot handlers."""
-    
+
     # --- Commands ---
     @dp.message(CommandStart(), F.chat.type == ChatType.PRIVATE)
     async def start_handler(message):
@@ -228,7 +250,7 @@ async def run_scheduled_job():
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan manager for startup and shutdown events."""
     global bot, dp, scheduler
-    
+
     settings = get_settings()
 
     # 1. Initialize database connection
@@ -246,10 +268,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher()
-    
+
     # Register handlers
     setup_bot_handlers(dp, database_module.db.pool)
-    
+
     # Set webhook if domain is configured
     if settings.webhook_url:
         await bot.delete_webhook(drop_pending_updates=True)
@@ -258,7 +280,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             secret_token=settings.webhook_secret,
         )
         logger.info(f"Webhook set to {settings.webhook_url}")
-    
+
     app.state.bot = bot
     app.state.dp = dp
 
@@ -278,14 +300,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Shutdown
     logger.info("Shutting down...")
-    
+
     if scheduler:
         scheduler.shutdown()
-    
+
     if bot:
         await bot.delete_webhook()
         await bot.session.close()
-    
+
     if database_module.db:
         await database_module.db.disconnect()
 
@@ -307,6 +329,24 @@ def create_app() -> FastAPI:
     setup_cors(app)
     setup_exception_handlers(app)
 
+    # Add security scheme to OpenAPI schema
+    def custom_openapi():
+        if app.openapi_schema:
+            return app.openapi_schema
+        openapi_schema = app.openapi()
+        openapi_schema["components"]["securitySchemes"] = {
+            "TelegramAuth": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "Authorization",
+                "description": 'Telegram WebApp auth. Format: "tma <initData>"',
+            }
+        }
+        app.openapi_schema = openapi_schema
+        return app.openapi_schema
+
+    app.openapi = custom_openapi
+
     # Health check endpoint
     @app.get("/health")
     async def health_check():
@@ -320,7 +360,7 @@ def create_app() -> FastAPI:
         secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
         if secret != settings.webhook_secret:
             return JSONResponse({"error": "Unauthorized"}, status_code=401)
-        
+
         try:
             data = await request.json()
             update = Update(**data)
@@ -332,6 +372,7 @@ def create_app() -> FastAPI:
 
     # Include API routers
     from app.api.router import api_router
+
     app.include_router(api_router)
 
     return app

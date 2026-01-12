@@ -5,7 +5,13 @@ User-related routes.
 from typing import Annotated
 from fastapi import APIRouter, Depends
 
-from app.schemas import APIResponse, UserInfo, BankAccount, BankAccountUpdate, BalanceUpdate
+from app.schemas import (
+    APIResponse,
+    UserInfo,
+    BankAccount,
+    BankAccountUpdate,
+    BalanceUpdate,
+)
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import UserServiceDep, SettingsDep
 from app.core.security import require_auth
