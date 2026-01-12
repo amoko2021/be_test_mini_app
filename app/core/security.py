@@ -16,7 +16,7 @@ from app.core.exceptions import AuthenticationError
 tma_security = APIKeyHeader(
     name="Authorization",
     description="Telegram Mini App initData. Format: tma <initData>",
-    auto_error=False
+    auto_error=False,
 )
 
 
@@ -34,14 +34,18 @@ async def require_auth(
     """
     Dependency that validates Telegram WebApp initData.
     Returns AuthenticatedUser with user_id and parsed data.
-    
+
     Expected header format: Authorization: tma <initData>
     """
     if not authorization:
-        raise AuthenticationError("Authentication required. Missing Authorization header")
+        raise AuthenticationError(
+            "Authentication required. Missing Authorization header"
+        )
 
     if not authorization.startswith("tma "):
-        raise AuthenticationError("Invalid Authorization header format. Expected: tma <initData>")
+        raise AuthenticationError(
+            "Invalid Authorization header format. Expected: tma <initData>"
+        )
 
     init_data = authorization[4:]  # Remove "tma " prefix
 

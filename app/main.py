@@ -56,13 +56,15 @@ def create_app() -> FastAPI:
             description=app.description,
             routes=app.routes,
         )
-        openapi_schema.components.securitySchemes = {
-            "tma": {
-                "type": "apiKey",
-                "in": "header",
-                "name": "Authorization",
-                "description": "Telegram Mini App initData. Format: tma <initData>",
-            }
+        if "components" not in openapi_schema:
+            openapi_schema["components"] = {}
+        if "securitySchemes" not in openapi_schema["components"]:
+            openapi_schema["components"]["securitySchemes"] = {}
+        openapi_schema["components"]["securitySchemes"]["tma"] = {
+            "type": "apiKey",
+            "in": "header",
+            "name": "Authorization",
+            "description": "Telegram Mini App initData. Format: tma <initData>",
         }
         app.openapi_schema = openapi_schema
         return app.openapi_schema
@@ -100,7 +102,6 @@ def get_app() -> FastAPI:
 
 
 # Module-level app for uvicorn (created lazily on first request)
-app = None
 
 
 def __getattr__(name: str):
