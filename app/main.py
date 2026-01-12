@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
 from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
 
 from app.config import get_settings
 from app.core.database import Database, db
@@ -46,6 +47,28 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    def custom_openapi():
+        if app.openapi_schema:
+            return app.openapi_schema
+        openapi_schema = get_openapi(
+            title=app.title,
+            version=app.version,
+            description=app.description,
+            routes=app.routes,
+        )
+        openapi_schema.components.securitySchemes = {
+            "tma": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "Authorization",
+                "description": "Telegram Mini App initData. Format: tma <initData>",
+            }
+        }
+        app.openapi_schema = openapi_schema
+        return app.openapi_schema
+
+    app.openapi = custom_openapi
+
     # Setup middleware
     setup_cors(app)
     setup_exception_handlers(app)
@@ -57,6 +80,7 @@ def create_app() -> FastAPI:
 
     # Include API routers
     from app.api.router import api_router
+
     app.include_router(api_router)
 
     return app

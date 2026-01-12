@@ -5,11 +5,19 @@ Security utilities and authentication dependencies.
 from typing import Annotated, Any
 
 from fastapi import Depends, Header
+from fastapi.security import APIKeyHeader
 
 from app.config import Settings, get_settings
 from app.services.auth_service import AuthService
 from app.schemas.auth import AuthenticatedUser
 from app.core.exceptions import AuthenticationError
+
+
+tma_security = APIKeyHeader(
+    name="Authorization",
+    description="Telegram Mini App initData. Format: tma <initData>",
+    auto_error=False
+)
 
 
 async def get_auth_service(
@@ -20,7 +28,7 @@ async def get_auth_service(
 
 
 async def require_auth(
-    authorization: Annotated[str, Header()] = "",
+    authorization: str = Depends(tma_security),
     auth_service: AuthService = Depends(get_auth_service),
 ) -> AuthenticatedUser:
     """
