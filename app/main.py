@@ -51,10 +51,12 @@ def create_app() -> FastAPI:
     setup_exception_handlers(app)
 
     # Add security scheme to OpenAPI schema for Swagger UI
+    original_openapi = app.openapi
+
     def custom_openapi():
         if app.openapi_schema:
             return app.openapi_schema
-        openapi_schema = app.openapi()
+        openapi_schema = original_openapi()
         openapi_schema["components"]["securitySchemes"] = {
             "TelegramAuth": {
                 "type": "apiKey",
