@@ -1,0 +1,95 @@
+"""
+User service for user-related business logic.
+"""
+
+from typing import Optional
+
+from app.repositories.user_repository import UserRepository
+from app.services.telegram_service import TelegramService
+from app.core.exceptions import NotFoundError
+
+
+class UserService:
+    """Service for user operations."""
+
+    def __init__(
+        self,
+        user_repo: UserRepository,
+        telegram_service: Optional[TelegramService] = None,
+    ):
+        self.user_repo = user_repo
+        self.telegram = telegram_service
+
+    async def get_user_info(self, user_id: int) -> dict:
+        """Get user information by ID."""
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+        return user
+
+    async def get_bank_account(self, user_id: int) -> Optional[dict]:
+        """Get parsed bank account info for user."""
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError("User not found")
+
+        wallet = user.get("wallet", "")
+        return self._parse_bank_info(wallet)
+
+    async def update_bank_account(
+        self,
+        user_id: int,
+        bank_name: str,
+        account_name: str,
+        account_number: str,
+    ) -> dict:
+        """Update user's bank account information."""
+        wallet_data = f"{account_name} - {account_number} - {bank_name}"
+        await self.user_repo.update_wallet(user_id, wallet_data)
+        return {
+            "accountName": account_name,
+            "accountNumber": account_number,
+            "bankName": bank_name,
+        }
+
+    async def update_balance(
+        self,
+        user_id: int,
+        amount: float,
+        channel_id: Optional[int] = None,
+    ) -> dict:
+        """Add to user's balance and notify if amount > 5000."""
+        await self.user_repo.add_balance(user_id, amount)
+
+        # Send notification for large amounts
+        if amount > 5000 and self.telegram and channel_id:
+            await self.telegram.send_message(
+                channel_id,
+                f"User {user_id} vừa nhận được {amount} khi tham gia làm nhiệm vụ tại bot @ket_qua_xsmb_bot.",
+            )
+
+        user = await self.user_repo.get_by_id(user_id)
+        return {
+            "user_id": user_id,
+            "balance": user["balance"] if user else amount,
+        }
+
+    async def ensure_user_exists(self, user_id: int) -> None:
+        """Ensure user exists in database."""
+        await self.user_repo.create(user_id)
+
+    @staticmethod
+    def _parse_bank_info(wallet_data: str) -> Optional[dict]:
+        """Parse bank info from wallet string format."""
+        if not wallet_data or wallet_data.strip() == "":
+            return None
+
+        parts = [p.strip() for p in wallet_data.split("-")]
+        if len(parts) != 3:
+            return None
+
+        return {
+            "accountName": parts[0],
+            "accountNumber": parts[1],
+            "bankName": parts[2],
+        }
