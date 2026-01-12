@@ -1,0 +1,100 @@
+"""
+User repository for user-related database operations.
+"""
+
+from typing import Optional
+from app.repositories.base import BaseRepository
+
+
+class UserRepository(BaseRepository):
+    """Repository for user data operations."""
+
+    async def get_by_id(self, user_id: int) -> Optional[dict]:
+        """Get user by ID."""
+        row = await self.fetch_one(
+            """
+            SELECT user_id, balance, wallet, join_at, language
+            FROM users WHERE user_id = $1
+            """,
+            user_id,
+        )
+        if row:
+            return {
+                "user_id": row["user_id"],
+                "balance": row["balance"],
+                "wallet": row["wallet"],
+                "join_date": row["join_at"].strftime("%Y-%m-%d"),
+                "language": row["language"],
+            }
+        return None
+
+    async def exists(self, user_id: int) -> bool:
+        """Check if user exists."""
+        result = await self.fetch_value(
+            "SELECT user_id FROM users WHERE user_id = $1", user_id
+        )
+        return result is not None
+
+    async def create(
+        self, user_id: int, balance: float = 0, wallet: str = ""
+    ) -> None:
+        """Create user if not exists."""
+        await self.execute(
+            """
+            INSERT INTO users (user_id, balance, wallet)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (user_id) DO NOTHING
+            """,
+            user_id,
+            balance,
+            wallet,
+        )
+
+    async def get_balance(self, user_id: int) -> Optional[float]:
+        """Get user balance."""
+        return await self.fetch_value(
+            "SELECT balance FROM users WHERE user_id = $1", user_id
+        )
+
+    async def add_balance(self, user_id: int, amount: float) -> None:
+        """Add to user balance. Creates user if not exists."""
+        await self.create(user_id)
+        await self.execute(
+            "UPDATE users SET balance = balance + $1 WHERE user_id = $2",
+            amount,
+            user_id,
+        )
+
+    async def subtract_balance(self, user_id: int, amount: float) -> None:
+        """Subtract from user balance."""
+        await self.execute(
+            "UPDATE users SET balance = balance - $1 WHERE user_id = $2",
+            amount,
+            user_id,
+        )
+
+    async def update_wallet(self, user_id: int, wallet: str) -> None:
+        """Update user wallet info. Creates user if not exists."""
+        await self.create(user_id)
+        await self.execute(
+            "UPDATE users SET wallet = $1 WHERE user_id = $2",
+            wallet,
+            user_id,
+        )
+
+    async def update_language(self, user_id: int, language: str) -> None:
+        """Update user language preference."""
+        await self.execute(
+            "UPDATE users SET language = $1 WHERE user_id = $2",
+            language,
+            user_id,
+        )
+
+    async def get_all_ids(self) -> list[int]:
+        """Get all user IDs."""
+        rows = await self.fetch_all("SELECT user_id FROM users")
+        return [row["user_id"] for row in rows]
+
+    async def get_total_count(self) -> int:
+        """Get total user count."""
+        return await self.fetch_value("SELECT COUNT(*) FROM users")
