@@ -2,8 +2,8 @@
 Authentication-related schemas.
 """
 
-from typing import Any, Optional
-from pydantic import BaseModel, Field
+from typing import Any, Optional, Union
+from pydantic import BaseModel, Field, field_validator
 
 
 class TelegramUser(BaseModel):
@@ -16,6 +16,7 @@ class TelegramUser(BaseModel):
     language_code: Optional[str] = Field(default=None)
     is_premium: Optional[bool] = Field(default=None)
     allows_write_to_pm: Optional[bool] = Field(default=None)
+    photo_url: Optional[str] = Field(default=None)
 
 
 class InitDataRequest(BaseModel):
@@ -33,6 +34,15 @@ class ValidateResponse(BaseModel):
     chat_instance: Optional[str] = Field(default=None)
     chat_type: Optional[str] = Field(default=None)
     start_param: Optional[str] = Field(default=None)
+    signature: Optional[str] = Field(default=None)
+
+    @field_validator("chat_instance", mode="before")
+    @classmethod
+    def convert_chat_instance(cls, v: Union[str, int, None]) -> Optional[str]:
+        """Convert chat_instance to string (Telegram sends it as int)."""
+        if v is None:
+            return None
+        return str(v)
 
     class Config:
         extra = "allow"  # Allow additional fields from Telegram
