@@ -62,8 +62,28 @@ def create_app() -> FastAPI:
     return app
 
 
-# Create app instance
-app = create_app()
+# Lazy app creation - only create when accessed
+# This allows importing create_app without requiring env vars
+_app = None
+
+
+def get_app() -> FastAPI:
+    """Get or create the FastAPI application instance."""
+    global _app
+    if _app is None:
+        _app = create_app()
+    return _app
+
+
+# Module-level app for uvicorn (created lazily on first request)
+app = None
+
+
+def __getattr__(name: str):
+    """Lazy module attribute access for 'app'."""
+    if name == "app":
+        return get_app()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 if __name__ == "__main__":
@@ -71,8 +91,9 @@ if __name__ == "__main__":
 
     settings = get_settings()
     uvicorn.run(
-        "app.main:app",
+        "app.main:get_app",
         host=settings.host,
         port=settings.port,
         reload=settings.debug,
+        factory=True,
     )

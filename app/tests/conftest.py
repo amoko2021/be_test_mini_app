@@ -3,8 +3,13 @@ Pytest configuration and shared fixtures.
 """
 
 import asyncio
+import os
 from typing import AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock
+
+# Set environment variables BEFORE importing app modules
+os.environ.setdefault("BOT_TOKEN", "test_bot_token_123")
+os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost:5432/test")
 
 import pytest
 import pytest_asyncio
