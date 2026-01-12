@@ -50,6 +50,24 @@ def create_app() -> FastAPI:
     setup_cors(app)
     setup_exception_handlers(app)
 
+    # Add security scheme to OpenAPI schema for Swagger UI
+    def custom_openapi():
+        if app.openapi_schema:
+            return app.openapi_schema
+        openapi_schema = app.openapi()
+        openapi_schema["components"]["securitySchemes"] = {
+            "TelegramAuth": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "Authorization",
+                "description": 'Telegram WebApp auth. Format: "tma <initData>"',
+            }
+        }
+        app.openapi_schema = openapi_schema
+        return app.openapi_schema
+
+    app.openapi = custom_openapi
+
     # Health check endpoint
     @app.get("/health")
     async def health_check():
@@ -57,6 +75,7 @@ def create_app() -> FastAPI:
 
     # Include API routers
     from app.api.router import api_router
+
     app.include_router(api_router)
 
     return app
