@@ -4,7 +4,6 @@ Provides instances of services, repositories, and other dependencies.
 """
 
 from typing import Annotated
-from functools import lru_cache
 
 import asyncpg
 from fastapi import Depends, Request
@@ -36,6 +35,7 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 # ============== Database Pool ==============
 
+
 async def get_pool(request: Request) -> asyncpg.Pool:
     """Get database connection pool from app state."""
     return request.app.state.pool
@@ -45,6 +45,7 @@ PoolDep = Annotated[asyncpg.Pool, Depends(get_pool)]
 
 
 # ============== Repositories ==============
+
 
 async def get_user_repository(pool: PoolDep) -> UserRepository:
     """Get UserRepository instance."""
@@ -80,16 +81,24 @@ UserRepoDep = Annotated[UserRepository, Depends(get_user_repository)]
 WithdrawalRepoDep = Annotated[WithdrawalRepository, Depends(get_withdrawal_repository)]
 PredictionRepoDep = Annotated[PredictionRepository, Depends(get_prediction_repository)]
 InviteRepoDep = Annotated[InviteRepository, Depends(get_invite_repository)]
-TransactionRepoDep = Annotated[TransactionRepository, Depends(get_transaction_repository)]
+TransactionRepoDep = Annotated[
+    TransactionRepository, Depends(get_transaction_repository)
+]
 LogRepoDep = Annotated[LogRepository, Depends(get_log_repository)]
 
 
 # ============== Services ==============
 
-@lru_cache
+# Cached TelegramService instance (created once)
+_telegram_service: TelegramService | None = None
+
+
 def get_telegram_service(settings: Settings) -> TelegramService:
     """Get cached TelegramService instance."""
-    return TelegramService(settings)
+    global _telegram_service
+    if _telegram_service is None:
+        _telegram_service = TelegramService(settings)
+    return _telegram_service
 
 
 async def get_telegram_service_dep(
