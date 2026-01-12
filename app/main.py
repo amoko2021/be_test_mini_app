@@ -55,9 +55,9 @@ def create_app() -> FastAPI:
     async def health_check():
         return {"ok": True, "status": "healthy"}
 
-    # Import and include routers (will be added in Phase 6)
-    # from app.api.router import api_router
-    # app.include_router(api_router)
+    # Include API routers
+    from app.api.router import api_router
+    app.include_router(api_router)
 
     return app
 
