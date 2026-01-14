@@ -72,6 +72,19 @@ class PredictionService:
         Add a new prediction for a user in a category.
         Validates max count and duplicates.
         """
+        try:
+            category_enum = PredictionCategory(category)
+        except ValueError:
+            raise ValidationError(f"Invalid category: {category}")
+
+        # Validate number format based on category
+        if category_enum in [PredictionCategory.DB_2, PredictionCategory.LOTO_2]:
+            if len(number) != 2 or not number.isdigit():
+                raise ValidationError("Number must be 2 digits for this category")
+        elif category_enum in [PredictionCategory.DB_3, PredictionCategory.LOTO_3]:
+            if len(number) != 3 or not number.isdigit():
+                raise ValidationError("Number must be 3 digits for this category")
+
         count = await self.prediction_repo.get_prediction_count(user_id, category)
         if count >= self.MAX_PREDICTIONS_PER_CATEGORY:
             raise ValidationError(

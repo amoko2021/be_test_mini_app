@@ -3,7 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS predictions (
     id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     category VARCHAR(50) NOT NULL CHECK (category IN ('db_2', 'loto_2', 'db_3', 'loto_3')),
     number VARCHAR(3) NOT NULL CHECK (number ~ '^\d{2,3}$'),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),

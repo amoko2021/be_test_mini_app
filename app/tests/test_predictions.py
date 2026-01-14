@@ -96,6 +96,31 @@ class TestPredictionService:
         assert "Maximum 10 predictions allowed" in str(exc_info.value)
 
     @pytest.mark.asyncio
+    async def test_add_prediction_invalid_format(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test adding prediction with invalid number format for category."""
+        # Test 2-digit category with 3-digit number
+        with pytest.raises(ValidationError) as exc_info:
+            await prediction_service.add_prediction(
+                user_id=123456789,
+                category="db_2",
+                number="123",
+            )
+        assert "Number must be 2 digits" in str(exc_info.value)
+
+        # Test 3-digit category with 2-digit number
+        with pytest.raises(ValidationError) as exc_info:
+            await prediction_service.add_prediction(
+                user_id=123456789,
+                category="db_3",
+                number="12",
+            )
+        assert "Number must be 3 digits" in str(exc_info.value)
+
+    @pytest.mark.asyncio
     async def test_add_prediction_duplicate(
         self,
         prediction_service: PredictionService,
