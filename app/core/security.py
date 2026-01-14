@@ -2,7 +2,7 @@
 Security utilities and authentication dependencies.
 """
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Depends, Header
 from fastapi.security import APIKeyHeader

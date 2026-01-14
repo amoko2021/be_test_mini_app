@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from app.config import get_settings
-from app.core.database import Database, db
+from app.core.database import Database
 from app.core.middleware import setup_cors, setup_exception_handlers
 import app.core.database as database_module
 

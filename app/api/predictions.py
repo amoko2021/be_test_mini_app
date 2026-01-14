@@ -5,8 +5,18 @@ Prediction/minigame routes.
 from typing import Annotated
 from fastapi import APIRouter, Depends
 
-from app.schemas import APIResponse, PredictionRequest, PredictionLotoRequest, PredictionResponse
-from app.schemas.prediction import TodayPrediction
+from app.schemas import (
+    APIResponse,
+    PredictionRequest,
+    PredictionLotoRequest,
+    PredictionResponse,
+)
+from app.schemas.prediction import (
+    TodayPrediction,
+    CreatePredictionRequest,
+    CreatePredictionResponse,
+    PredictionCategoriesResponse,
+)
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import PredictionServiceDep
 from app.core.security import require_auth
@@ -21,7 +31,7 @@ async def create_prediction(
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],
     prediction_service: PredictionServiceDep,
 ) -> APIResponse:
-    """Create a new prediction for số đề."""
+    """Legacy: Create a new prediction for số đề."""
     result = await prediction_service.create_prediction(
         user_id=body.userId,
         guess_number=body.guessNumber,
@@ -35,7 +45,7 @@ async def create_prediction_loto(
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],
     prediction_service: PredictionServiceDep,
 ) -> APIResponse:
-    """Create a new loto prediction."""
+    """Legacy: Create a new loto prediction."""
     result = await prediction_service.create_loto_prediction(
         user_id=body.userId,
         guess_number=body.guessNumber,
@@ -49,7 +59,7 @@ async def get_prediction(
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],
     prediction_service: PredictionServiceDep,
 ) -> APIResponse:
-    """Get today's predictions for a user."""
+    """Legacy: Get today's predictions for a user."""
     guess = await prediction_service.get_today_prediction(user_id)
     if not guess:
         raise NotFoundError("No prediction found for today")
@@ -63,7 +73,7 @@ async def get_prediction_today(
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],
     prediction_service: PredictionServiceDep,
 ) -> APIResponse:
-    """Get today's predictions for a user (returns null if none)."""
+    """Legacy: Get today's predictions for a user (returns null if none)."""
     guess = await prediction_service.get_today_prediction(user_id)
     return APIResponse(
         ok=True,
@@ -71,4 +81,45 @@ async def get_prediction_today(
             "guess_number": guess.get("guess_number") if guess else None,
             "guess_number_loto": guess.get("guess_number_loto") if guess else None,
         },
+    )
+
+
+@router.get("/my-predictions", response_model=APIResponse[PredictionCategoriesResponse])
+async def get_my_predictions(
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    prediction_service: PredictionServiceDep,
+) -> APIResponse:
+    """Get all predictions for the authenticated user."""
+    result = await prediction_service.get_user_predictions(auth.user_id)
+    return APIResponse(ok=True, data=result)
+
+
+@router.post("/my-predictions", response_model=APIResponse[CreatePredictionResponse])
+async def add_prediction(
+    body: CreatePredictionRequest,
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    prediction_service: PredictionServiceDep,
+) -> APIResponse:
+    """Add a new prediction for a category."""
+    result = await prediction_service.add_prediction(
+        user_id=auth.user_id,
+        category=body.category,
+        number=body.number,
+    )
+    return APIResponse(ok=True, message="Prediction added successfully", data=result)
+
+
+@router.delete("/my-predictions/{prediction_id}", response_model=APIResponse[dict])
+async def delete_prediction(
+    prediction_id: int,
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    prediction_service: PredictionServiceDep,
+) -> APIResponse:
+    """Delete a prediction by ID."""
+    success = await prediction_service.remove_prediction(prediction_id, auth.user_id)
+    if not success:
+        raise NotFoundError("Prediction not found")
+
+    return APIResponse(
+        ok=True, message="Prediction deleted successfully", data={"deleted": True}
     )

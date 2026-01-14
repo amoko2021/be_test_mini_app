@@ -3,15 +3,148 @@ Prediction repository for minigame-related database operations.
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from app.repositories.base import BaseRepository
+from app.schemas.prediction import PredictionCategory
 
 
 class PredictionRepository(BaseRepository):
     """Repository for prediction/minigame operations."""
 
+    async def create_prediction(
+        self, user_id: int, category: str, number: str
+    ) -> Optional[dict]:
+        """Create a new prediction."""
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO predictions (user_id, category, number, created_at, updated_at)
+                VALUES ($1, $2, $3, NOW(), NOW())
+                ON CONFLICT (user_id, category, number) DO NOTHING
+                RETURNING id, user_id, category, number, created_at, updated_at
+                """,
+                user_id,
+                category,
+                number,
+            )
+            if row:
+                return {
+                    "id": row["id"],
+                    "user_id": row["user_id"],
+                    "category": row["category"],
+                    "number": row["number"],
+                    "created_at": row["created_at"],
+                    "updated_at": row["updated_at"],
+                }
+            return None
+
+    async def delete_prediction(self, prediction_id: int, user_id: int) -> bool:
+        """Delete a prediction by ID."""
+        result = await self.execute(
+            """
+            DELETE FROM predictions
+            WHERE id = $1 AND user_id = $2
+            """,
+            prediction_id,
+            user_id,
+        )
+        return result == "DELETE 1"
+
+    async def get_predictions_by_category(
+        self, user_id: int, category: str
+    ) -> List[dict]:
+        """Get all predictions for a user in a specific category."""
+        rows = await self.fetch_all(
+            """
+            SELECT id, user_id, category, number, created_at, updated_at
+            FROM predictions
+            WHERE user_id = $1 AND category = $2
+            ORDER BY created_at ASC
+            """,
+            user_id,
+            category,
+        )
+        return [
+            {
+                "id": row["id"],
+                "user_id": row["user_id"],
+                "category": row["category"],
+                "number": row["number"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    async def get_prediction_count(self, user_id: int, category: str) -> int:
+        """Get count of predictions for a user in a category."""
+        return await self.fetch_value(
+            """
+            SELECT COUNT(*)
+            FROM predictions
+            WHERE user_id = $1 AND category = $2
+            """,
+            user_id,
+            category,
+        )
+
+    async def get_all_predictions(self, user_id: int) -> dict:
+        """Get all predictions grouped by category."""
+        categories = [
+            PredictionCategory.DB_2,
+            PredictionCategory.LOTO_2,
+            PredictionCategory.DB_3,
+            PredictionCategory.LOTO_3,
+        ]
+        result = {}
+        for cat in categories:
+            predictions = await self.get_predictions_by_category(user_id, cat)
+            result[cat] = predictions
+        return result
+
+    async def prediction_exists(self, user_id: int, category: str, number: str) -> bool:
+        """Check if a prediction already exists."""
+        count = await self.fetch_value(
+            """
+            SELECT COUNT(*)
+            FROM predictions
+            WHERE user_id = $1 AND category = $2 AND number = $3
+            """,
+            user_id,
+            category,
+            number,
+        )
+        return count > 0
+
+    async def get_last_update_time(self, user_id: int, category: str) -> Optional[str]:
+        """Get the last update time for a category."""
+        row = await self.fetch_one(
+            """
+            SELECT MAX(updated_at) as last_update
+            FROM predictions
+            WHERE user_id = $1 AND category = $2
+            """,
+            user_id,
+            category,
+        )
+        if row and row["last_update"]:
+            return row["last_update"].strftime("%H:%M")
+        return None
+
+    async def clear_category_predictions(self, user_id: int, category: str) -> int:
+        """Clear all predictions for a user in a category."""
+        result = await self.execute(
+            """
+            DELETE FROM predictions
+            WHERE user_id = $1 AND category = $2
+            """,
+            user_id,
+            category,
+        )
+        return int(result.split()[1]) if result else 0
+
     async def get_today_guess(self, user_id: int) -> Optional[dict]:
-        """Get today's guess for user."""
+        """Legacy: Get today's guess for user."""
         row = await self.fetch_one(
             """
             SELECT guess_number, guess_number_loto
@@ -33,9 +166,8 @@ class PredictionRepository(BaseRepository):
     async def insert_or_update_guess(
         self, user_id: int, guess_number: str, time_guess: datetime
     ) -> None:
-        """Insert or update guess number for today."""
+        """Legacy: Insert or update guess number for today."""
         async with self.pool.acquire() as conn:
-            # Try update first
             result = await conn.execute(
                 """
                 UPDATE minigame
@@ -48,7 +180,6 @@ class PredictionRepository(BaseRepository):
                 user_id,
             )
 
-            # If no rows updated, insert
             if result == "UPDATE 0":
                 await conn.execute(
                     """
@@ -63,9 +194,8 @@ class PredictionRepository(BaseRepository):
     async def insert_or_update_loto(
         self, user_id: int, guess_number_loto: str, time_guess: datetime
     ) -> dict:
-        """Insert or update loto guess for today."""
+        """Legacy: Insert or update loto guess for today."""
         async with self.pool.acquire() as conn:
-            # Try update first
             result = await conn.execute(
                 """
                 UPDATE minigame

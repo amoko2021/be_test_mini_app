@@ -9,7 +9,7 @@ from app.services.prediction_service import PredictionService
 from app.repositories.prediction_repository import PredictionRepository
 from app.repositories.invite_repository import InviteRepository
 from app.repositories.user_repository import UserRepository
-from app.core.exceptions import ConflictError
+from app.core.exceptions import ConflictError, ValidationError
 
 
 class TestPredictionService:
@@ -46,13 +46,163 @@ class TestPredictionService:
         )
 
     @pytest.mark.asyncio
+    async def test_add_prediction_success(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+        mock_invite_repo: MagicMock,
+    ):
+        """Test successful prediction addition."""
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
+        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_prediction_repo.create_prediction = AsyncMock(
+            return_value={
+                "id": 1,
+                "user_id": 123456789,
+                "category": "db_2",
+                "number": "89",
+                "created_at": None,
+                "updated_at": None,
+            }
+        )
+        mock_prediction_repo.mark_user_active = AsyncMock()
+        mock_invite_repo.get_by_invited_user = AsyncMock(return_value=None)
+
+        result = await prediction_service.add_prediction(
+            user_id=123456789,
+            category="db_2",
+            number="89",
+        )
+
+        assert result["user_id"] == 123456789
+        assert result["number"] == "89"
+
+    @pytest.mark.asyncio
+    async def test_add_prediction_max_limit(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test adding prediction when max limit reached."""
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=10)
+
+        with pytest.raises(ValidationError) as exc_info:
+            await prediction_service.add_prediction(
+                user_id=123456789,
+                category="db_2",
+                number="89",
+            )
+
+        assert "Maximum 10 predictions allowed" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_add_prediction_duplicate(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test adding duplicate prediction."""
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
+        mock_prediction_repo.prediction_exists = AsyncMock(return_value=True)
+
+        with pytest.raises(ConflictError) as exc_info:
+            await prediction_service.add_prediction(
+                user_id=123456789,
+                category="db_2",
+                number="89",
+            )
+
+        assert "already exists" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_remove_prediction_success(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test successful prediction removal."""
+        mock_prediction_repo.delete_prediction = AsyncMock(return_value=True)
+
+        result = await prediction_service.remove_prediction(
+            prediction_id=1, user_id=123456789
+        )
+
+        assert result is True
+
+    @pytest.mark.asyncio
+    async def test_get_user_predictions(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test getting user predictions."""
+        mock_prediction_repo.get_predictions_by_category = AsyncMock(return_value=[])
+        mock_prediction_repo.get_last_update_time = AsyncMock(return_value="10:00")
+
+        result = await prediction_service.get_user_predictions(123456789)
+
+        assert len(result.categories) == 4
+        assert result.categories[0].title == "Giải ĐB 2 số"
+
+    @pytest.mark.asyncio
+    async def test_get_category_predictions(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test getting predictions for specific category."""
+        mock_prediction_repo.get_predictions_by_category = AsyncMock(
+            return_value=[
+                {
+                    "id": 1,
+                    "user_id": 123456789,
+                    "category": "db_2",
+                    "number": "89",
+                    "created_at": None,
+                    "updated_at": None,
+                }
+            ]
+        )
+        mock_prediction_repo.get_last_update_time = AsyncMock(return_value="10:00")
+
+        result = await prediction_service.get_category_predictions(123456789, "db_2")
+
+        assert result.title == "Giải ĐB 2 số"
+        assert result.count == 1
+        assert result.numbers == ["89"]
+
+    @pytest.mark.asyncio
+    async def test_get_category_predictions_invalid(
+        self,
+        prediction_service: PredictionService,
+    ):
+        """Test getting predictions for invalid category."""
+        with pytest.raises(ValidationError) as exc_info:
+            await prediction_service.get_category_predictions(123456789, "invalid")
+
+        assert "Invalid category" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_clear_category_predictions(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test clearing category predictions."""
+        mock_prediction_repo.clear_category_predictions = AsyncMock(return_value=5)
+
+        result = await prediction_service.clear_category_predictions(123456789, "db_2")
+
+        assert result == 5
+
+    @pytest.mark.asyncio
     async def test_create_prediction_success(
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
         mock_invite_repo: MagicMock,
     ):
-        """Test successful prediction creation."""
+        """Test successful prediction creation (legacy)."""
         mock_prediction_repo.get_today_guess = AsyncMock(return_value=None)
         mock_prediction_repo.insert_or_update_guess = AsyncMock()
         mock_invite_repo.get_by_invited_user = AsyncMock(return_value=None)
@@ -72,7 +222,7 @@ class TestPredictionService:
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
     ):
-        """Test prediction creation when user already guessed today."""
+        """Test prediction creation when user already guessed today (legacy)."""
         mock_prediction_repo.get_today_guess = AsyncMock(
             return_value={"guess_number": "99", "guess_number_loto": None}
         )
@@ -92,9 +242,12 @@ class TestPredictionService:
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
     ):
-        """Test successful loto prediction creation."""
+        """Test successful loto prediction creation (legacy)."""
         mock_prediction_repo.insert_or_update_loto = AsyncMock(
-            return_value={"success": True, "message": "Loto prediction created successfully"}
+            return_value={
+                "success": True,
+                "message": "Loto prediction created successfully",
+            }
         )
 
         result = await prediction_service.create_loto_prediction(
@@ -112,7 +265,7 @@ class TestPredictionService:
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
     ):
-        """Test getting today's prediction."""
+        """Test getting today's prediction (legacy)."""
         mock_prediction_repo.get_today_guess = AsyncMock(
             return_value={"guess_number": "42", "guess_number_loto": "77"}
         )
@@ -129,7 +282,7 @@ class TestPredictionService:
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
     ):
-        """Test getting today's prediction when none exists."""
+        """Test getting today's prediction when none exists (legacy)."""
         mock_prediction_repo.get_today_guess = AsyncMock(return_value=None)
 
         result = await prediction_service.get_today_prediction(123456789)
@@ -145,8 +298,19 @@ class TestPredictionService:
         mock_user_repo: MagicMock,
     ):
         """Test that invite rewards are processed on first prediction."""
-        mock_prediction_repo.get_today_guess = AsyncMock(return_value=None)
-        mock_prediction_repo.insert_or_update_guess = AsyncMock()
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
+        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_prediction_repo.create_prediction = AsyncMock(
+            return_value={
+                "id": 1,
+                "user_id": 123456789,
+                "category": "db_2",
+                "number": "89",
+                "created_at": None,
+                "updated_at": None,
+            }
+        )
+        mock_prediction_repo.mark_user_active = AsyncMock()
         mock_invite_repo.get_by_invited_user = AsyncMock(
             return_value={
                 "inviter_user_id": 987654321,
@@ -156,11 +320,11 @@ class TestPredictionService:
         mock_user_repo.add_balance = AsyncMock()
         mock_invite_repo.mark_rewarded = AsyncMock()
 
-        await prediction_service.create_prediction(
+        await prediction_service.add_prediction(
             user_id=123456789,
-            guess_number="42",
+            category="db_2",
+            number="89",
         )
 
-        # Verify reward was given
         mock_user_repo.add_balance.assert_called_once_with(987654321, 1000)
         mock_invite_repo.mark_rewarded.assert_called_once_with(123456789)

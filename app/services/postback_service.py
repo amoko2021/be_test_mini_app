@@ -8,7 +8,7 @@ from typing import Optional
 from app.config import Settings
 from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.user_repository import UserRepository
-from app.core.exceptions import InvalidHashError, NotFoundError, ValidationError
+from app.core.exceptions import InvalidHashError, NotFoundError
 
 
 class PostbackService:
