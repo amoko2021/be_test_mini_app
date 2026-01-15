@@ -11,6 +11,7 @@ FastAPI-based backend for a Telegram Mini App featuring user authentication, ban
 - **Invite System**: Referral tracking with reward distribution
 - **Surveys**: Postback handling with transaction tracking
 - **Logging**: Client-side log aggregation
+- **Telegram Bot**: Custom bot implementation for notifications and interactions
 
 ## Tech Stack
 
@@ -119,7 +120,11 @@ Protected endpoints require a Telegram initData token in the `Authorization` hea
 Authorization: tma <initData>
 ```
 
-## Testing
+## Development
+
+For detailed coding standards and agent guidelines, please refer to [AGENTS.md](AGENTS.md).
+
+### Testing
 
 ```bash
 # Run all tests
@@ -133,12 +138,9 @@ pytest app/tests/test_auth.py::test_validate_success -v
 
 # With coverage
 pytest app/tests/ --cov=app
-
-# Shorter traceback
-pytest app/tests/ -v --tb=short
 ```
 
-## Linting
+### Linting
 
 ```bash
 # Check code
@@ -146,9 +148,6 @@ ruff check app/
 
 # Format code
 ruff format app/
-
-# Check specific file
-ruff check app/api/users.py
 ```
 
 ## Project Structure
@@ -158,19 +157,16 @@ app/
 ├── main.py              # FastAPI application entry point
 ├── config.py            # Pydantic Settings configuration
 ├── dependencies.py      # Dependency injection providers
-├── api/                 # Route handlers
+├── api/                 # Route handlers (Controllers)
 │   ├── router.py        # Main router
 │   ├── auth.py          # Authentication
 │   ├── users.py         # User endpoints
-│   ├── withdrawals.py   # Withdrawal endpoints
-│   ├── predictions.py   # Prediction endpoints
-│   ├── invites.py       # Invite endpoints
-│   ├── postback.py      # Postback handling
-│   └── logs.py          # Log aggregation
-├── schemas/             # Pydantic models
+│   └── ...
+├── bot/                 # Telegram bot logic
+├── schemas/             # Pydantic models (DTOs)
 ├── services/            # Business logic
-├── repositories/        # Data access layer
-├── core/                # Core infrastructure
+├── repositories/        # Data access layer (Raw SQL)
+├── core/                # Core infrastructure (DB, Security, Exceptions)
 └── tests/               # Test suite
 ```
 
@@ -184,7 +180,7 @@ The project follows **Clean Architecture** with three layers:
 
 ## Database Schema
 
-Key tables: `users`, `invites`, `verify`, `minigame`, `withdraw_requests`, `transactions`, `logs`, `user_activity`, `xsmb_result`
+Key tables: `users`, `invites`, `verify`, `minigame`, `withdraw_requests`, `transactions`, `logs`, `user_activity`, `xsmb_result`, `predictions`
 
 ## Performance Analysis
 
@@ -216,91 +212,3 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
 - **Connection Pool**: Configure `min_size` and `max_size` in connection pool
 - **Query Optimization**: Use `EXPLAIN ANALYZE` for slow queries
 - **Read Replicas**: Offload read-heavy operations to replicas
-
-### Load Handling
-
-| Load Scenario | Expected Performance | Notes |
-|---------------|---------------------|-------|
-| **Light Load** (1-10 RPS) | < 10ms response time | Single worker sufficient |
-| **Medium Load** (10-100 RPS) | 10-50ms response time | 2-4 workers recommended |
-| **Heavy Load** (100-500 RPS) | 50-200ms response time | Scale workers + optimize DB |
-| **Peak Load** (500+ RPS) | Requires load balancing | Add Nginx/HAProxy + scaling |
-
-### Optimization Opportunities
-
-1. **Caching**
-   - Add Redis for session and data caching
-   - Cache frequently accessed user data
-   - Implement cache invalidation strategies
-
-2. **Database Optimization**
-   ```python
-   # Add indexes for common queries
-   CREATE INDEX idx_users_telegram_id ON users(telegram_id);
-   CREATE INDEX idx_withdrawals_user_id ON withdraw_requests(user_id);
-   CREATE INDEX idx_transactions_user_id ON transactions(user_id);
-   ```
-
-3. **Connection Pool Configuration**
-   ```python
-   # Adjust pool size based on load
-   min_size=10,    # Minimum connections
-   max_size=50,    # Maximum connections
-   ```
-
-4. **API Response Optimization**
-   - Implement pagination for list endpoints
-   - Add compression middleware for large responses
-   - Select only required fields in queries
-
-5. **Background Tasks**
-   - Offload heavy processing to background workers
-   - Use Celery or FastAPI BackgroundTasks for async jobs
-   - Queue logs instead of immediate processing
-
-### Monitoring & Profiling
-
-```bash
-# Install monitoring tools
-pip install prometheus-fastapi-instrumentator
-
-# Profile slow endpoints
-python -m cProfile -o profile.stats -m app.main
-```
-
-Key metrics to monitor:
-- Request rate and response times
-- Database connection pool usage
-- Error rates and types
-- Memory and CPU usage
-- Database query performance
-
-### Performance Testing
-
-```bash
-# Install Locust for load testing
-pip install locust
-
-# Create load test (example)
-# Run test
-locust -f locustfile.py --host http://localhost:8000
-```
-
-Recommended test scenarios:
-- `/validate` - Simulate user login
-- `/userInfo/{userId}` - Fetch user data
-- `/prediction` - Create predictions
-- `/withdraw-request` - Process withdrawals
-
-### Production Deployment Checklist
-
-- [ ] Set appropriate worker count based on CPU cores
-- [ ] Configure database pool limits
-- [ ] Enable compression middleware
-- [ ] Set up monitoring (Prometheus/Grafana)
-- [ ] Configure log aggregation
-- [ ] Enable rate limiting
-- [ ] Set up CDN for static assets
-- [ ] Configure backup strategy
-- [ ] Implement health checks
-- [ ] Set up auto-scaling policies

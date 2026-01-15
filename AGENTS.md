@@ -1,171 +1,138 @@
 # AGENTS.md - Agentic Coding Guidelines
 
 ## Project Overview
+Python async web API for a Telegram Mini App backend.
+**Stack**: FastAPI, asyncpg (PostgreSQL), Pydantic v2, pytest, ruff, httpx.
+**Architecture**: Clean Architecture (Controller -> Service -> Repository).
 
-Python async web API for a Telegram Mini App backend with FastAPI, asyncpg, Pydantic v2, and PostgreSQL.
+## Project Structure
+- `app/api/`: FastAPI route handlers (Controllers).
+- `app/bot/`: Telegram bot logic (Custom implementation via httpx).
+- `app/core/`: Infrastructure (DB, security, middleware, exceptions).
+- `app/repositories/`: Direct DB access (Raw SQL queries).
+- `app/schemas/`: Pydantic models (Request/Response DTOs).
+- `app/services/`: Business logic (Transactions, Validations).
+- `app/tests/`: Pytest suite.
+- `app/main.py`: Application entry point.
 
-## Architecture
+## Development Commands
 
-Clean Architecture with separation of concerns:
-- `app/api/` - Route handlers (Controllers)
-- `app/schemas/` - Pydantic models (DTOs)
-- `app/services/` - Business logic
-- `app/repositories/` - Data access (asyncpg)
-- `app/core/` - Infrastructure (database, security, middleware, exceptions)
-- `app/tests/` - pytest test suite
-
-## Commands
-
-### Setup & Run
+### 1. Setup & Run
 ```bash
 # Install dependencies
 pip install -r requirements.txt
 
 # Run server (hot reload)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-
-# Environment Variables
-# BOT_TOKEN=<token> DATABASE_URL=<postgres_url> SUB_CHANNEL_ID=<id>
 ```
 
-### Testing (Critical)
-Always run tests before and after changes.
-
+### 2. Testing (CRITICAL)
+Run tests BEFORE and AFTER every change.
 ```bash
 # Run all tests
 pytest app/tests/ -v
 
-# Run tests for a specific file
-pytest app/tests/test_auth.py -v
+# Run specific test file
+pytest app/tests/test_users.py -v
 
-# Run a single specific test case
-pytest app/tests/test_auth.py::test_validate_success -v
+# Run single test case (Best for TDD/Debugging)
+pytest app/tests/test_users.py::TestUserService::test_get_user_info_success -v
 
-# Run with coverage report
+# Run with coverage
 pytest app/tests/ --cov=app
 ```
 
-### Linting & Formatting
+### 3. Linting & Formatting
+Keep code clean.
 ```bash
-# Check for linting errors
-ruff check app/
-
-# Auto-fix linting errors
+# Check for linting errors (and auto-fix)
 ruff check app/ --fix
 
 # Format code
 ruff format app/
 ```
 
-## Code Style
+## Code Standards
 
 ### Imports
-Order: Standard lib -> Third-party -> Local.
+Group: Stdlib -> Third-party -> Local.
 ```python
+from typing import Optional, List
 from datetime import datetime
-from typing import Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.services.user_service import UserService
-```
-
-### Formatting
-- **Indentation**: 4 spaces
-- **Line Length**: ~88-100 chars
-- **Quotes**: Double quotes (`"`)
-- **Commas**: Trailing commas in multi-line structures
-
-### Type Hints
-Mandatory for all function arguments and return values.
-```python
-async def get_user(self, user_id: int) -> Optional[dict]:
-    return None
-```
-
-### Naming
-- **Variables/Functions**: `snake_case`
-- **Classes/Models**: `PascalCase`
-- **Constants**: `SCREAMING_SNAKE_CASE`
-- **Files**: `snake_case.py`
-
-## Error Handling
-
-Use custom exceptions from `app/core/exceptions.py` instead of generic HTTPExceptions where possible.
-
-- `AppException`: Base class
-- `AuthenticationError` (401): Auth failed
-- `AuthorizationError` (403): Access denied
-- `NotFoundError` (404): Resource missing
-- `ValidationError` (400): Bad input
-- `ConflictError` (409): Duplicates
-- `InsufficientBalanceError` (400): Specific logic error
-
-**Example:**
-```python
 from app.core.exceptions import NotFoundError
+```
+
+### Naming & Typing
+- **Variables/Functions**: `snake_case`
+- **Classes**: `PascalCase`
+- **Constants**: `SCREAMING_SNAKE_CASE`
+- **Type Hints**: MANDATORY for all arguments and return values.
+  ```python
+  async def get_balance(self, user_id: int) -> float: ...
+  ```
+
+### Architecture Patterns
+1. **Repository**: Raw SQL only. No business logic.
+   - Use `asyncpg` with parameterized queries (`$1`, `$2`) ALWAYS.
+   - Return `dict` or `None`.
+   ```python
+   await self.fetch_one("SELECT * FROM users WHERE id=$1", user_id)
+   ```
+2. **Service**: Business logic.
+   - Calls Repositories.
+   - Returns dicts or Pydantic models.
+   - Handles exceptions.
+3. **API**: Controller layer.
+   - Validates input (Pydantic).
+   - Calls Service.
+   - Returns `APIResponse`.
+
+### Error Handling
+Use `app.core.exceptions` instead of generic HTTPExceptions.
+```python
+from app.core.exceptions import NotFoundError, ValidationError
 
 if not user:
-    raise NotFoundError(message=f"User {user_id} not found")
+    raise NotFoundError("User not found")
 ```
 
-## FastAPI Patterns
-
-### Route Handler
-```python
-from fastapi import APIRouter, Depends, Path
-from app.schemas.user import UserResponse
-
-router = APIRouter(prefix="/users", tags=["users"])
-
-@router.get("/{user_id}")
-async def get_user(
-    user_id: int = Path(..., gt=0),
-    service: UserService = Depends(get_user_service),
-) -> UserResponse:
-    return await service.get_user(user_id)
-```
-
-### Database Patterns
-- Use `asyncpg` with connection pooling.
-- Always use parameterized queries (`$1`, `$2`) to prevent SQL injection.
+### Database
+- Use `asyncpg` connection pool.
 - Use transactions for multi-step operations.
-
 ```python
 async with self.pool.acquire() as conn:
     async with conn.transaction():
-        await conn.execute(
-            "UPDATE users SET balance = balance - $1 WHERE id = $2", 
-            amount, uid
-        )
+        await conn.execute(...)
 ```
 
-## Adding Features Workflow
-
-1.  **Schema**: Define Pydantic models in `app/schemas/`.
-2.  **Repository**: Add DB methods in `app/repositories/`.
-3.  **Service**: Implement business logic in `app/services/`.
-4.  **API**: Create route handler in `app/api/`.
-5.  **Test**: Add unit/integration tests in `app/tests/`.
-
-## Git Commits
-
-Format: `type: description`
-
-Types:
-- `feat`: New feature
-- `fix`: Bug fix
-- `refactor`: Code restructuring
-- `test`: Adding/updating tests
-- `docs`: Documentation changes
-- `chore`: Maintenance/config
-
-## Key Tables
-`users`, `invites`, `verify`, `minigame`, `withdraw_requests`, `transactions`, `logs`, `user_activity`, `xsmb_result`, `predictions`
-
 ## Agent Guidelines
-1.  **Test First**: If fixing a bug, create a reproduction test case first.
-2.  **No Broken Windows**: Ensure `ruff check` and `pytest` pass before finishing.
-3.  **Minimal Changes**: Modify only what is necessary.
-4.  **Context Aware**: Read related files (service, repo, schema) before modifying an endpoint.
+
+1. **Discovery First**:
+   - Before writing code, explore `app/schemas` and `app/repositories` to understand existing data structures.
+   - Check `app/core/exceptions.py` for available error types.
+
+2. **Incremental Changes**:
+   - Make small, testable changes.
+   - Run `pytest` after each logical step.
+
+3. **Safety**:
+   - Never skip `ruff check`.
+   - Ensure all SQL queries are parameterized to prevent injection.
+
+4. **Testing**:
+   - If fixing a bug, create a reproduction test case first.
+   - If a test fails, fix the code, not the test (unless the test is demonstrably wrong).
+   - Mock external services (Telegram, DB) in unit tests.
+
+5. **No Broken Windows**:
+   - Ensure the codebase is cleaner than you found it.
+   - Fix linting errors immediately.
+
+6. **Telegram Integration**:
+   - Use `TelegramService` in `app/services/telegram_service.py` for sending messages.
+   - Do not introduce new Telegram libraries (like aiogram) unless explicitly requested.
