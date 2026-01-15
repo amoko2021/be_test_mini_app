@@ -88,6 +88,9 @@ class CategoryPredictions(BaseModel):
     color: str = Field(..., description="UI color theme")
     icon: str = Field(..., description="UI icon")
     numbers: list[str] = Field(..., description="List of predicted numbers")
+    is_win: list[bool] = Field(
+        default_factory=list, description="Win status for each number"
+    )
     prediction_ids: list[int] = Field(..., description="List of prediction IDs")
     update_time: str = Field(..., description="Last update time")
 

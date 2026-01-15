@@ -26,6 +26,7 @@ from app.services import (
     TelegramService,
     PostbackService,
     LogService,
+    LotteryService,
 )
 
 
@@ -130,15 +131,29 @@ async def get_withdrawal_service(
     return WithdrawalService(withdrawal_repo, pool)
 
 
+async def get_lottery_service(
+    prediction_repo: PredictionRepoDep,
+    user_repo: UserRepoDep,
+    transaction_repo: TransactionRepoDep,
+    settings: SettingsDep,
+) -> LotteryService:
+    """Get LotteryService instance."""
+    telegram = get_telegram_service(settings)
+    return LotteryService(prediction_repo, user_repo, transaction_repo, telegram)
+
+
 async def get_prediction_service(
     prediction_repo: PredictionRepoDep,
     invite_repo: InviteRepoDep,
     user_repo: UserRepoDep,
     settings: SettingsDep,
+    lottery_service: LotteryService = Depends(get_lottery_service),
 ) -> PredictionService:
     """Get PredictionService instance."""
     telegram = get_telegram_service(settings)
-    return PredictionService(prediction_repo, invite_repo, user_repo, telegram)
+    return PredictionService(
+        prediction_repo, invite_repo, user_repo, telegram, lottery_service
+    )
 
 
 async def get_invite_service(invite_repo: InviteRepoDep) -> InviteService:
@@ -169,3 +184,4 @@ PredictionServiceDep = Annotated[PredictionService, Depends(get_prediction_servi
 InviteServiceDep = Annotated[InviteService, Depends(get_invite_service)]
 PostbackServiceDep = Annotated[PostbackService, Depends(get_postback_service)]
 LogServiceDep = Annotated[LogService, Depends(get_log_service)]
+LotteryServiceDep = Annotated[LotteryService, Depends(get_lottery_service)]

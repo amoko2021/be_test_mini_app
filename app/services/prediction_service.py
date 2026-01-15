@@ -10,6 +10,7 @@ from app.repositories.prediction_repository import PredictionRepository
 from app.repositories.invite_repository import InviteRepository
 from app.repositories.user_repository import UserRepository
 from app.services.telegram_service import TelegramService
+from app.services.lottery_service import LotteryService
 from app.core.exceptions import ConflictError, ValidationError
 from app.schemas.prediction import (
     PredictionCategory,
@@ -60,11 +61,13 @@ class PredictionService:
         invite_repo: InviteRepository,
         user_repo: UserRepository,
         telegram_service: Optional[TelegramService] = None,
+        lottery_service: Optional[LotteryService] = None,
     ):
         self.prediction_repo = prediction_repo
         self.invite_repo = invite_repo
         self.user_repo = user_repo
         self.telegram = telegram_service
+        self.lottery = lottery_service
         self.tz = pytz.timezone("Asia/Ho_Chi_Minh")
 
     async def add_prediction(self, user_id: int, category: str, number: str) -> dict:
@@ -137,6 +140,75 @@ class PredictionService:
                 color=info["color"],
                 icon=info["icon"],
                 numbers=[p["number"] for p in predictions],
+                prediction_ids=[p["id"] for p in predictions],
+                update_time=last_update or "--:--",
+            )
+            categories_data.append(category_data)
+
+        return PredictionCategoriesResponse(categories=categories_data)
+
+    async def get_user_predictions_with_status(
+        self, user_id: int
+    ) -> PredictionCategoriesResponse:
+        """Get all predictions for a user grouped by category with win status."""
+        # Fetch XSMB results to check win status
+        xsmb_results = {}
+        if self.lottery:
+            try:
+                data = await self.lottery.fetch_xsmb_result()
+                results = data.get("results", {})
+                if results:
+                    special_prize = results.get("ĐB", [""])[0]
+                    if special_prize:
+                        xsmb_results["db_2"] = special_prize[-2:]
+                        xsmb_results["db_3"] = special_prize[-3:]
+
+                        all_prizes = []
+                        for prize_list in results.values():
+                            all_prizes.extend(prize_list)
+                        xsmb_results["loto_2"] = [p[-2:] for p in all_prizes]
+                        xsmb_results["loto_3"] = [p[-3:] for p in all_prizes]
+            except Exception:
+                pass  # If fetching fails, continue without win status
+
+        categories_data = []
+
+        for category, info in self.CATEGORY_INFO.items():
+            predictions = await self.prediction_repo.get_predictions_by_category(
+                user_id, category
+            )
+            count = len(predictions)
+            last_update = await self.prediction_repo.get_last_update_time(
+                user_id, category
+            )
+
+            # Calculate is_win array
+            is_win = []
+            numbers = [p["number"] for p in predictions]
+
+            if xsmb_results:
+                for number in numbers:
+                    won = False
+                    if category == PredictionCategory.DB_2:
+                        won = number == xsmb_results.get("db_2")
+                    elif category == PredictionCategory.DB_3:
+                        won = number == xsmb_results.get("db_3")
+                    elif category == PredictionCategory.LOTO_2:
+                        won = number in xsmb_results.get("loto_2", [])
+                    elif category == PredictionCategory.LOTO_3:
+                        won = number in xsmb_results.get("loto_3", [])
+                    is_win.append(won)
+
+            category_data = CategoryPredictions(
+                id=info["id"],
+                title=info["title"],
+                subtitle=info["subtitle"],
+                count=count,
+                max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
+                color=info["color"],
+                icon=info["icon"],
+                numbers=numbers,
+                is_win=is_win,
                 prediction_ids=[p["id"] for p in predictions],
                 update_time=last_update or "--:--",
             )

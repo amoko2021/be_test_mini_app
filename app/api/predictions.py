@@ -94,6 +94,18 @@ async def get_my_predictions(
     return APIResponse(ok=True, data=result)
 
 
+@router.get(
+    "/my-predictions/result", response_model=APIResponse[PredictionCategoriesResponse]
+)
+async def get_my_predictions_result(
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    prediction_service: PredictionServiceDep,
+) -> APIResponse:
+    """Get all predictions for the authenticated user with win status."""
+    result = await prediction_service.get_user_predictions_with_status(auth.user_id)
+    return APIResponse(ok=True, data=result)
+
+
 @router.post("/my-predictions", response_model=APIResponse[CreatePredictionResponse])
 async def add_prediction(
     body: CreatePredictionRequest,
