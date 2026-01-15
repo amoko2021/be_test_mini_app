@@ -79,14 +79,20 @@ class PredictionRepository(BaseRepository):
             start,
             end,
         )
+
+        vn_tz = pytz.timezone("Asia/Ho_Chi_Minh")
         return [
             {
                 "id": row["id"],
                 "user_id": row["user_id"],
                 "category": row["category"],
                 "number": row["number"],
-                "created_at": row["created_at"],
-                "updated_at": row["updated_at"],
+                "created_at": row["created_at"].astimezone(vn_tz)
+                if row["created_at"]
+                else None,
+                "updated_at": row["updated_at"].astimezone(vn_tz)
+                if row["updated_at"]
+                else None,
             }
             for row in rows
         ]
@@ -156,7 +162,8 @@ class PredictionRepository(BaseRepository):
             category,
         )
         if row and row["last_update"]:
-            return row["last_update"].strftime("%H:%M")
+            vn_tz = pytz.timezone("Asia/Ho_Chi_Minh")
+            return row["last_update"].astimezone(vn_tz).strftime("%H:%M")
         return None
 
     async def clear_category_predictions(self, user_id: int, category: str) -> int:
