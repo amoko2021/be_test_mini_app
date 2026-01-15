@@ -25,7 +25,7 @@ async def run_lottery_check():
 
         # Initialize Telegram Service
         settings = get_settings()
-        telegram_service = TelegramService(settings.bot_token)
+        telegram_service = TelegramService(settings)
 
         # Initialize Lottery Service
         service = LotteryService(pred_repo, user_repo, trans_repo, telegram_service)
