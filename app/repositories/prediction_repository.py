@@ -3,6 +3,7 @@ Prediction repository for minigame-related database operations.
 """
 
 from datetime import datetime
+import pytz
 from typing import Optional, List
 from app.repositories.base import BaseRepository
 from app.schemas.prediction import PredictionCategory
@@ -10,6 +11,14 @@ from app.schemas.prediction import PredictionCategory
 
 class PredictionRepository(BaseRepository):
     """Repository for prediction/minigame operations."""
+
+    def _get_today_window(self):
+        """Get start and end time for today's prediction window (0h-18h VN time)."""
+        tz = pytz.timezone("Asia/Ho_Chi_Minh")
+        now = datetime.now(tz)
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = now.replace(hour=18, minute=0, second=0, microsecond=0)
+        return start, end
 
     async def create_prediction(
         self, user_id: int, category: str, number: str
@@ -54,18 +63,21 @@ class PredictionRepository(BaseRepository):
         self, user_id: int, category: str
     ) -> List[dict]:
         """Get all predictions for a user in a specific category for TODAY (0h-18h)."""
+        start, end = self._get_today_window()
         rows = await self.fetch_all(
             """
             SELECT id, user_id, category, number, created_at, updated_at
             FROM predictions
             WHERE user_id = $1 
             AND category = $2
-            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::time <= '18:00:00'
+            AND created_at >= $3
+            AND created_at <= $4
             ORDER BY created_at ASC
             """,
             user_id,
             category,
+            start,
+            end,
         )
         return [
             {
@@ -81,17 +93,20 @@ class PredictionRepository(BaseRepository):
 
     async def get_prediction_count(self, user_id: int, category: str) -> int:
         """Get count of predictions for a user in a category for TODAY (0h-18h)."""
+        start, end = self._get_today_window()
         return await self.fetch_value(
             """
             SELECT COUNT(*)
             FROM predictions
             WHERE user_id = $1 
             AND category = $2
-            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::time <= '18:00:00'
+            AND created_at >= $3
+            AND created_at <= $4
             """,
             user_id,
             category,
+            start,
+            end,
         )
 
     async def get_all_predictions(self, user_id: int) -> dict:
@@ -110,6 +125,7 @@ class PredictionRepository(BaseRepository):
 
     async def prediction_exists(self, user_id: int, category: str, number: str) -> bool:
         """Check if a prediction already exists for TODAY."""
+        start, end = self._get_today_window()
         count = await self.fetch_value(
             """
             SELECT COUNT(*)
@@ -117,11 +133,14 @@ class PredictionRepository(BaseRepository):
             WHERE user_id = $1 
             AND category = $2 
             AND number = $3
-            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            AND created_at >= $4
+            AND created_at <= $5
             """,
             user_id,
             category,
             number,
+            start,
+            end,
         )
         return count > 0
 
