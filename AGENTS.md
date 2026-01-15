@@ -11,39 +11,56 @@ Clean Architecture with separation of concerns:
 - `app/schemas/` - Pydantic models (DTOs)
 - `app/services/` - Business logic
 - `app/repositories/` - Data access (asyncpg)
-- `app/core/` - Infrastructure (database, security, middleware)
+- `app/core/` - Infrastructure (database, security, middleware, exceptions)
 - `app/tests/` - pytest test suite
 
 ## Commands
 
+### Setup & Run
 ```bash
-# Install
+# Install dependencies
 pip install -r requirements.txt
 
-# Run server
+# Run server (hot reload)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
-# Environment
-BOT_TOKEN=<token> DATABASE_URL=<postgres_url> SUB_CHANNEL_ID=<id>
+# Environment Variables
+# BOT_TOKEN=<token> DATABASE_URL=<postgres_url> SUB_CHANNEL_ID=<id>
+```
 
-# Testing
-pytest app/tests/ -v                                   # All tests
-pytest app/tests/test_auth.py                          # Specific file
-pytest app/tests/test_auth.py::test_validate_success   # Single test
-pytest app/tests/ --cov=app                            # Coverage
+### Testing (Critical)
+Always run tests before and after changes.
 
-# Linting
-ruff check app/              # Check all
-ruff format app/             # Format all
+```bash
+# Run all tests
+pytest app/tests/ -v
+
+# Run tests for a specific file
+pytest app/tests/test_auth.py -v
+
+# Run a single specific test case
+pytest app/tests/test_auth.py::test_validate_success -v
+
+# Run with coverage report
+pytest app/tests/ --cov=app
+```
+
+### Linting & Formatting
+```bash
+# Check for linting errors
+ruff check app/
+
+# Auto-fix linting errors
+ruff check app/ --fix
+
+# Format code
+ruff format app/
 ```
 
 ## Code Style
 
 ### Imports
-1. Standard library (alphabetical)
-2. Third-party
-3. Local imports
-
+Order: Standard lib -> Third-party -> Local.
 ```python
 from datetime import datetime
 from typing import Optional
@@ -55,32 +72,50 @@ from app.services.user_service import UserService
 ```
 
 ### Formatting
-- 4 spaces indentation
-- ~88-100 char line length
-- Double quotes
-- Trailing commas in multi-line dicts/lists
+- **Indentation**: 4 spaces
+- **Line Length**: ~88-100 chars
+- **Quotes**: Double quotes (`"`)
+- **Commas**: Trailing commas in multi-line structures
 
 ### Type Hints
-- Use type hints for all parameters/returns
-- Pydantic models for request/response
-- `Optional[T]` or `T | None` for nullable
-
+Mandatory for all function arguments and return values.
 ```python
 async def get_user(self, user_id: int) -> Optional[dict]:
     return None
 ```
 
 ### Naming
-- Functions/variables: `snake_case`
-- Constants: `SCREAMING_SNAKE_CASE`
-- Classes: `PascalCase`
-- Pydantic models: `PascalCase` + suffix (e.g., `UserResponse`)
+- **Variables/Functions**: `snake_case`
+- **Classes/Models**: `PascalCase`
+- **Constants**: `SCREAMING_SNAKE_CASE`
+- **Files**: `snake_case.py`
+
+## Error Handling
+
+Use custom exceptions from `app/core/exceptions.py` instead of generic HTTPExceptions where possible.
+
+- `AppException`: Base class
+- `AuthenticationError` (401): Auth failed
+- `AuthorizationError` (403): Access denied
+- `NotFoundError` (404): Resource missing
+- `ValidationError` (400): Bad input
+- `ConflictError` (409): Duplicates
+- `InsufficientBalanceError` (400): Specific logic error
+
+**Example:**
+```python
+from app.core.exceptions import NotFoundError
+
+if not user:
+    raise NotFoundError(message=f"User {user_id} not found")
+```
 
 ## FastAPI Patterns
 
 ### Route Handler
 ```python
 from fastapi import APIRouter, Depends, Path
+from app.schemas.user import UserResponse
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -92,93 +127,45 @@ async def get_user(
     return await service.get_user(user_id)
 ```
 
-### Dependency Injection
-```python
-# app/dependencies.py
-def get_user_service(repo: UserRepository = Depends(get_user_repository)) -> UserService:
-    return UserService(repo)
-```
-
-### Authentication
-```python
-from app.core.security import require_auth
-
-@router.get("/protected")
-async def protected(user_id: int = Depends(require_auth)):
-    pass
-```
-
-## Error Handling
-
-- Use `HTTPException` for HTTP errors
-- Custom exceptions in `app/core/exceptions.py`
-- API responses: `{"ok": True, "data": {...}}` or `{"ok": False, "error": "..."}`
-
-```python
-from fastapi import HTTPException
-raise HTTPException(status_code=404, detail="Not found")
-```
-
-## Database Patterns
-
-- Parameterized queries with `$1, $2`
-- `ON CONFLICT DO NOTHING` for upserts
-- Transactions for multi-step ops
+### Database Patterns
+- Use `asyncpg` with connection pooling.
+- Always use parameterized queries (`$1`, `$2`) to prevent SQL injection.
+- Use transactions for multi-step operations.
 
 ```python
 async with self.pool.acquire() as conn:
     async with conn.transaction():
-        await conn.execute("UPDATE users SET balance = balance - $1 WHERE id = $2", amount, uid)
+        await conn.execute(
+            "UPDATE users SET balance = balance - $1 WHERE id = $2", 
+            amount, uid
+        )
 ```
 
-## Pydantic Schemas
+## Adding Features Workflow
 
-```python
-from pydantic import BaseModel, Field, field_validator
-
-class WithdrawRequest(BaseModel):
-    user_id: int = Field(..., gt=0)
-    amount: float = Field(..., gt=0)
-
-    @field_validator("amount")
-    @classmethod
-    def validate_amount(cls, v: float) -> float:
-        if v < 10000:
-            raise ValueError("Minimum 10000")
-        return v
-```
-
-## Adding Features
-
-### New Endpoint
-1. Create schema in `app/schemas/`
-2. Add repo method in `app/repositories/` (if needed)
-3. Add service method in `app/services/`
-4. Create route in `app/api/`
-5. Register in `app/api/router.py` (if new file)
-6. Add `Depends(require_auth)` if auth needed
-
-### Database Operations
-- Add to appropriate repository
-- Use `async with self.pool.acquire() as conn:`
-- Parameterized queries, return typed results
-
-### Testing
-- Add test in `app/tests/`
-- Mock repository layer
-- Test service logic
-- Run: `pytest app/tests/test_new.py -v`
+1.  **Schema**: Define Pydantic models in `app/schemas/`.
+2.  **Repository**: Add DB methods in `app/repositories/`.
+3.  **Service**: Implement business logic in `app/services/`.
+4.  **API**: Create route handler in `app/api/`.
+5.  **Test**: Add unit/integration tests in `app/tests/`.
 
 ## Git Commits
 
-```
-fix: description
-feat: description
-refactor: description
-test: description
-docs: description
-```
+Format: `type: description`
+
+Types:
+- `feat`: New feature
+- `fix`: Bug fix
+- `refactor`: Code restructuring
+- `test`: Adding/updating tests
+- `docs`: Documentation changes
+- `chore`: Maintenance/config
 
 ## Key Tables
+`users`, `invites`, `verify`, `minigame`, `withdraw_requests`, `transactions`, `logs`, `user_activity`, `xsmb_result`, `predictions`
 
-`users`, `invites`, `verify`, `minigame`, `withdraw_requests`, `transactions`, `logs`, `user_activity`, `xsmb_result`
+## Agent Guidelines
+1.  **Test First**: If fixing a bug, create a reproduction test case first.
+2.  **No Broken Windows**: Ensure `ruff check` and `pytest` pass before finishing.
+3.  **Minimal Changes**: Modify only what is necessary.
+4.  **Context Aware**: Read related files (service, repo, schema) before modifying an endpoint.
