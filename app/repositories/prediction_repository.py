@@ -178,6 +178,20 @@ class PredictionRepository(BaseRepository):
         )
         return int(result.split()[1]) if result else 0
 
+    async def get_all_today_predictions_grouped(self) -> List[dict]:
+        """Get all predictions for today grouped by user and category."""
+        start, end = self._get_today_window()
+        rows = await self.fetch_all(
+            """
+            SELECT user_id, category, number
+            FROM predictions
+            WHERE created_at >= $1 AND created_at <= $2
+            """,
+            start,
+            end,
+        )
+        return [dict(row) for row in rows]
+
     async def get_today_guess(self, user_id: int) -> Optional[dict]:
         """Legacy: Get today's guess for user."""
         row = await self.fetch_one(

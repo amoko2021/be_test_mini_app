@@ -8,11 +8,14 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 
 from app.config import get_settings
 from app.core.database import Database
 from app.core.middleware import setup_cors, setup_exception_handlers
 import app.core.database as database_module
+from app.jobs.xsmb_job import run_lottery_check
 
 
 @asynccontextmanager
@@ -27,11 +30,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.pool = database_module.db.pool
     app.state.settings = settings
 
+    # Initialize Scheduler
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(
+        run_lottery_check,
+        CronTrigger(hour=18, minute=45, timezone="Asia/Ho_Chi_Minh"),
+        id="xsmb_check",
+        replace_existing=True,
+    )
+    scheduler.start()
+    print("Scheduler started: XSMB job scheduled for 18:45 Asia/Ho_Chi_Minh")
+
     yield
 
     # Shutdown: Close database connection
     if database_module.db:
         await database_module.db.disconnect()
+
+    scheduler.shutdown()
 
 
 def create_app() -> FastAPI:
