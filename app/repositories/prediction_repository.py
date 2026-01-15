@@ -53,12 +53,15 @@ class PredictionRepository(BaseRepository):
     async def get_predictions_by_category(
         self, user_id: int, category: str
     ) -> List[dict]:
-        """Get all predictions for a user in a specific category."""
+        """Get all predictions for a user in a specific category for TODAY (0h-18h)."""
         rows = await self.fetch_all(
             """
             SELECT id, user_id, category, number, created_at, updated_at
             FROM predictions
-            WHERE user_id = $1 AND category = $2
+            WHERE user_id = $1 
+            AND category = $2
+            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::time <= '18:00:00'
             ORDER BY created_at ASC
             """,
             user_id,
@@ -77,12 +80,15 @@ class PredictionRepository(BaseRepository):
         ]
 
     async def get_prediction_count(self, user_id: int, category: str) -> int:
-        """Get count of predictions for a user in a category."""
+        """Get count of predictions for a user in a category for TODAY (0h-18h)."""
         return await self.fetch_value(
             """
             SELECT COUNT(*)
             FROM predictions
-            WHERE user_id = $1 AND category = $2
+            WHERE user_id = $1 
+            AND category = $2
+            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::time <= '18:00:00'
             """,
             user_id,
             category,
@@ -103,12 +109,15 @@ class PredictionRepository(BaseRepository):
         return result
 
     async def prediction_exists(self, user_id: int, category: str, number: str) -> bool:
-        """Check if a prediction already exists."""
+        """Check if a prediction already exists for TODAY."""
         count = await self.fetch_value(
             """
             SELECT COUNT(*)
             FROM predictions
-            WHERE user_id = $1 AND category = $2 AND number = $3
+            WHERE user_id = $1 
+            AND category = $2 
+            AND number = $3
+            AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
             """,
             user_id,
             category,
