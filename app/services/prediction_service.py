@@ -306,5 +306,5 @@ class PredictionService:
                 if self.telegram:
                     await self.telegram.send_message(
                         inviter_id,
-                        "Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời bạn bè tham gia bot và xác thực thành công!",
+                        f"Bạn vừa nhận được <b>1,000 VNĐ</b> từ việc mời {user_id} tham gia bot và xác thực thành công!",
                     )
