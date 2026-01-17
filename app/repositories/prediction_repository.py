@@ -24,13 +24,15 @@ class PredictionRepository(BaseRepository):
         self, user_id: int, category: str, number: str
     ) -> Optional[dict]:
         """Create a new prediction."""
+        # Check if prediction exists for TODAY only
+        if await self.prediction_exists(user_id, category, number):
+            return None
 
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
                 INSERT INTO predictions (user_id, category, number, created_at, updated_at)
                 VALUES ($1, $2, $3, NOW(), NOW())
-                ON CONFLICT (user_id, category, number, created_at, updated_at) DO NOTHING
                 RETURNING id, user_id, category, number, created_at, updated_at
                 """,
                 user_id,
