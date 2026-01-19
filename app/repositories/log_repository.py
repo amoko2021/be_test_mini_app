@@ -37,7 +37,9 @@ class LogRepository(BaseRepository):
             error.get("stack") if error else None,
             error.get("code") if error else None,
             json.dumps(error.get("config")) if error and error.get("config") else None,
-            json.dumps(error.get("response")) if error and error.get("response") else None,
+            json.dumps(error.get("response"))
+            if error and error.get("response")
+            else None,
             json.dumps(context) if context else None,
             json.dumps(user_info) if user_info else None,
             json.dumps(device_info) if device_info else None,

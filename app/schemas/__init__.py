@@ -6,6 +6,7 @@ from app.schemas.user import (
     BankAccount,
     BankAccountUpdate,
     BalanceUpdate,
+    LanguageUpdate,
 )
 from app.schemas.withdrawal import (
     WithdrawRequest,
@@ -31,6 +32,7 @@ __all__ = [
     "BankAccount",
     "BankAccountUpdate",
     "BalanceUpdate",
+    "LanguageUpdate",
     "WithdrawRequest",
     "WithdrawHistoryItem",
     "WithdrawResponse",

@@ -28,7 +28,9 @@ async def handle_postback(
     Handle postback from survey platform.
     Validates secure_hash and processes transaction.
     """
-    print(f"Postback received: trans_id={trans_id}, user_id={user_id}, amount_local={amount_local}, status={status}")
+    print(
+        f"Postback received: trans_id={trans_id}, user_id={user_id}, amount_local={amount_local}, status={status}"
+    )
 
     # Parse numeric values
     try:

@@ -37,9 +37,7 @@ class AuthService:
         received_hash = data.pop("hash")[0]
 
         # Create data check string
-        data_check_string = "\n".join(
-            f"{k}={v[0]}" for k, v in sorted(data.items())
-        )
+        data_check_string = "\n".join(f"{k}={v[0]}" for k, v in sorted(data.items()))
 
         # Calculate expected hash
         secret_key = hmac.new(
@@ -62,7 +60,9 @@ class AuthService:
             raise DataExpiredError(f"Data expired (age: {int(age)}s)")
 
         if auth_date > current_time + 60:
-            print(f"Warning: auth_date is in the future (clock skew: {int(auth_date - current_time)}s)")
+            print(
+                f"Warning: auth_date is in the future (clock skew: {int(auth_date - current_time)}s)"
+            )
 
         # Parse values (JSON where applicable)
         parsed: dict[str, Any] = {}

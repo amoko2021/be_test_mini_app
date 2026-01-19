@@ -28,6 +28,14 @@ class BalanceUpdate(BaseModel):
     amount: float = Field(..., description="Amount to add to balance")
 
 
+class LanguageUpdate(BaseModel):
+    """Request body for updating user language."""
+
+    language: str = Field(
+        ..., min_length=2, max_length=5, description="Language code (e.g., 'vi', 'en')"
+    )
+
+
 class UserInfo(BaseModel):
     """User information response."""
 

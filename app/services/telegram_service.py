@@ -81,8 +81,6 @@ class TelegramService:
     ) -> bool:
         """Send message with inline webapp button."""
         reply_markup = {
-            "inline_keyboard": [
-                [{"text": button_text, "web_app": {"url": webapp_url}}]
-            ]
+            "inline_keyboard": [[{"text": button_text, "web_app": {"url": webapp_url}}]]
         }
         return await self.send_message(chat_id, text, reply_markup=reply_markup)

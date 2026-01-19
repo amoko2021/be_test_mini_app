@@ -13,7 +13,9 @@ class ErrorResponse(BaseModel):
 
     ok: bool = Field(default=False)
     error: str = Field(..., description="Error message")
-    details: Optional[dict[str, Any]] = Field(default=None, description="Additional error details")
+    details: Optional[dict[str, Any]] = Field(
+        default=None, description="Additional error details"
+    )
 
 
 class APIResponse(BaseModel, Generic[T]):
@@ -22,7 +24,9 @@ class APIResponse(BaseModel, Generic[T]):
     ok: bool = Field(default=True)
     message: Optional[str] = Field(default=None, description="Optional success message")
     data: Optional[T] = Field(default=None, description="Response data")
-    total: Optional[int] = Field(default=None, description="Total count for list responses")
+    total: Optional[int] = Field(
+        default=None, description="Total count for list responses"
+    )
 
     class Config:
         json_schema_extra = {

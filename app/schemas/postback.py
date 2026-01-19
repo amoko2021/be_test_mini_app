@@ -18,7 +18,9 @@ class PostbackParams(BaseModel):
     subid_2: Optional[str] = Field(default=None)
     amount_usd: Optional[str] = Field(default=None)
     ip_click: Optional[str] = Field(default=None)
-    type: Optional[str] = Field(default=None, description="Postback type: complete, out, bonus")
+    type: Optional[str] = Field(
+        default=None, description="Postback type: complete, out, bonus"
+    )
 
 
 class TransactionInfo(BaseModel):

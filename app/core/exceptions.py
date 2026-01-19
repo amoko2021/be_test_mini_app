@@ -24,35 +24,51 @@ class AppException(Exception):
 class AuthenticationError(AppException):
     """Raised when authentication fails."""
 
-    def __init__(self, message: str = "Authentication required", details: Optional[dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str = "Authentication required",
+        details: Optional[dict[str, Any]] = None,
+    ):
         super().__init__(message, status_code=401, details=details)
 
 
 class AuthorizationError(AppException):
     """Raised when authorization fails."""
 
-    def __init__(self, message: str = "Access denied", details: Optional[dict[str, Any]] = None):
+    def __init__(
+        self, message: str = "Access denied", details: Optional[dict[str, Any]] = None
+    ):
         super().__init__(message, status_code=403, details=details)
 
 
 class NotFoundError(AppException):
     """Raised when a resource is not found."""
 
-    def __init__(self, message: str = "Resource not found", details: Optional[dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str = "Resource not found",
+        details: Optional[dict[str, Any]] = None,
+    ):
         super().__init__(message, status_code=404, details=details)
 
 
 class ValidationError(AppException):
     """Raised when validation fails."""
 
-    def __init__(self, message: str = "Validation error", details: Optional[dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str = "Validation error",
+        details: Optional[dict[str, Any]] = None,
+    ):
         super().__init__(message, status_code=400, details=details)
 
 
 class ConflictError(AppException):
     """Raised when there's a conflict (e.g., duplicate entry)."""
 
-    def __init__(self, message: str = "Conflict", details: Optional[dict[str, Any]] = None):
+    def __init__(
+        self, message: str = "Conflict", details: Optional[dict[str, Any]] = None
+    ):
         super().__init__(message, status_code=409, details=details)
 
 

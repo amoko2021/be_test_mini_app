@@ -75,6 +75,22 @@ class UserService:
             "balance": user["balance"] if user else amount,
         }
 
+    async def update_language(
+        self,
+        user_id: int,
+        language: str,
+    ) -> dict:
+        """Update user's language preference."""
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            raise NotFoundError(f"User {user_id} not found")
+
+        await self.user_repo.update_language(user_id, language)
+        return {
+            "user_id": user_id,
+            "language": language,
+        }
+
     async def ensure_user_exists(self, user_id: int) -> None:
         """Ensure user exists in database."""
         await self.user_repo.create(user_id)

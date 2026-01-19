@@ -5,7 +5,14 @@ User-related routes.
 from typing import Annotated
 from fastapi import APIRouter, Depends
 
-from app.schemas import APIResponse, UserInfo, BankAccount, BankAccountUpdate, BalanceUpdate
+from app.schemas import (
+    APIResponse,
+    UserInfo,
+    BankAccount,
+    BankAccountUpdate,
+    BalanceUpdate,
+    LanguageUpdate,
+)
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import UserServiceDep, SettingsDep
 from app.core.security import require_auth
@@ -70,3 +77,18 @@ async def update_balance(
         channel_id=settings.sub_channel_id,
     )
     return APIResponse(ok=True, message="Balance updated successfully", data=data)
+
+
+@router.put("/language/{user_id}")
+async def update_language(
+    user_id: int,
+    body: LanguageUpdate,
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    user_service: UserServiceDep,
+) -> APIResponse:
+    """Update user's language preference."""
+    data = await user_service.update_language(
+        user_id=user_id,
+        language=body.language,
+    )
+    return APIResponse(ok=True, message="Language updated successfully", data=data)

@@ -27,9 +27,13 @@ class LogRequest(BaseModel):
     )
     message: str = Field(..., min_length=1, description="Log message")
     error: Optional[ErrorInfo] = Field(default=None, description="Error details")
-    context: Optional[dict[str, Any]] = Field(default=None, description="Additional context")
+    context: Optional[dict[str, Any]] = Field(
+        default=None, description="Additional context"
+    )
     user: Optional[dict[str, Any]] = Field(default=None, description="User information")
-    device: Optional[dict[str, Any]] = Field(default=None, description="Device information")
+    device: Optional[dict[str, Any]] = Field(
+        default=None, description="Device information"
+    )
 
 
 class LogResponse(BaseModel):

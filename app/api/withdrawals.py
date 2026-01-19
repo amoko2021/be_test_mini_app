@@ -5,7 +5,12 @@ Withdrawal-related routes.
 from typing import Annotated
 from fastapi import APIRouter, Depends
 
-from app.schemas import APIResponse, WithdrawRequest, WithdrawResponse, WithdrawHistoryItem
+from app.schemas import (
+    APIResponse,
+    WithdrawRequest,
+    WithdrawResponse,
+    WithdrawHistoryItem,
+)
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import WithdrawalServiceDep
 from app.core.security import require_auth
@@ -13,7 +18,9 @@ from app.core.security import require_auth
 router = APIRouter(tags=["withdrawals"])
 
 
-@router.get("/withdraw-history/{user_id}", response_model=APIResponse[list[WithdrawHistoryItem]])
+@router.get(
+    "/withdraw-history/{user_id}", response_model=APIResponse[list[WithdrawHistoryItem]]
+)
 async def get_withdraw_history(
     user_id: int,
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],

@@ -1,7 +1,6 @@
-import json
 import uuid
 from datetime import datetime
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any, Optional
 import httpx
 import pytz
 

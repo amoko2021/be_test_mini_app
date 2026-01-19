@@ -11,9 +11,7 @@ class InviteService:
     def __init__(self, invite_repo: InviteRepository):
         self.invite_repo = invite_repo
 
-    async def create_invite(
-        self, invited_user_id: int, inviter_user_id: int
-    ) -> None:
+    async def create_invite(self, invited_user_id: int, inviter_user_id: int) -> None:
         """Create invite record."""
         if invited_user_id == inviter_user_id:
             return  # Don't allow self-invites

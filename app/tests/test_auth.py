@@ -39,8 +39,12 @@ class TestAuthService:
         }
 
         data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
-        secret_key = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
-        hash_value = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+        secret_key = hmac.new(
+            b"WebAppData", bot_token.encode(), hashlib.sha256
+        ).digest()
+        hash_value = hmac.new(
+            secret_key, data_check_string.encode(), hashlib.sha256
+        ).hexdigest()
 
         data["hash"] = hash_value
         return urlencode(data)
@@ -80,8 +84,12 @@ class TestAuthService:
         }
 
         data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
-        secret_key = hmac.new(b"WebAppData", settings.bot_token.encode(), hashlib.sha256).digest()
-        hash_value = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+        secret_key = hmac.new(
+            b"WebAppData", settings.bot_token.encode(), hashlib.sha256
+        ).digest()
+        hash_value = hmac.new(
+            secret_key, data_check_string.encode(), hashlib.sha256
+        ).hexdigest()
 
         data["hash"] = hash_value
         init_data = urlencode(data)

@@ -58,9 +58,7 @@ class PostbackService:
             trans_id, user_id, amount_local, postback_type, amount_usd
         )
 
-    async def _handle_reversal(
-        self, trans_id: str, amount_usd: float
-    ) -> dict:
+    async def _handle_reversal(self, trans_id: str, amount_usd: float) -> dict:
         """Handle transaction reversal."""
         original = await self.transaction_repo.get_by_id(trans_id)
 
@@ -76,9 +74,7 @@ class PostbackService:
             }
 
         # Subtract amount from user
-        await self.user_repo.subtract_balance(
-            original["user_id"], original["amount"]
-        )
+        await self.user_repo.subtract_balance(original["user_id"], original["amount"])
 
         # Update transaction status
         await self.transaction_repo.upsert(
@@ -90,7 +86,9 @@ class PostbackService:
             trans_type=original["type"],
         )
 
-        print(f"Reversed transaction {trans_id}: Subtracted {original['amount']} from user {original['user_id']}")
+        print(
+            f"Reversed transaction {trans_id}: Subtracted {original['amount']} from user {original['user_id']}"
+        )
 
         return {
             "ok": True,

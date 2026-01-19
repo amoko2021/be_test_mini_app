@@ -31,13 +31,15 @@ class TestUserService:
         mock_user_repo: MagicMock,
     ):
         """Test getting user info successfully."""
-        mock_user_repo.get_by_id = AsyncMock(return_value={
-            "user_id": 123456789,
-            "balance": 10000.0,
-            "wallet": "TEST - 123 - BANK",
-            "join_date": "2024-01-01",
-            "language": "vi",
-        })
+        mock_user_repo.get_by_id = AsyncMock(
+            return_value={
+                "user_id": 123456789,
+                "balance": 10000.0,
+                "wallet": "TEST - 123 - BANK",
+                "join_date": "2024-01-01",
+                "language": "vi",
+            }
+        )
 
         result = await user_service.get_user_info(123456789)
 
@@ -66,13 +68,15 @@ class TestUserService:
         mock_user_repo: MagicMock,
     ):
         """Test getting bank account info."""
-        mock_user_repo.get_by_id = AsyncMock(return_value={
-            "user_id": 123456789,
-            "balance": 10000.0,
-            "wallet": "NGUYEN VAN A - 1234567890 - VIETCOMBANK",
-            "join_date": "2024-01-01",
-            "language": "vi",
-        })
+        mock_user_repo.get_by_id = AsyncMock(
+            return_value={
+                "user_id": 123456789,
+                "balance": 10000.0,
+                "wallet": "NGUYEN VAN A - 1234567890 - VIETCOMBANK",
+                "join_date": "2024-01-01",
+                "language": "vi",
+            }
+        )
 
         result = await user_service.get_bank_account(123456789)
 
@@ -88,13 +92,15 @@ class TestUserService:
         mock_user_repo: MagicMock,
     ):
         """Test getting bank account when wallet is empty."""
-        mock_user_repo.get_by_id = AsyncMock(return_value={
-            "user_id": 123456789,
-            "balance": 0,
-            "wallet": "",
-            "join_date": "2024-01-01",
-            "language": "vi",
-        })
+        mock_user_repo.get_by_id = AsyncMock(
+            return_value={
+                "user_id": 123456789,
+                "balance": 0,
+                "wallet": "",
+                "join_date": "2024-01-01",
+                "language": "vi",
+            }
+        )
 
         result = await user_service.get_bank_account(123456789)
         assert result is None
@@ -128,13 +134,15 @@ class TestUserService:
     ):
         """Test updating user balance."""
         mock_user_repo.add_balance = AsyncMock()
-        mock_user_repo.get_by_id = AsyncMock(return_value={
-            "user_id": 123456789,
-            "balance": 15000.0,
-            "wallet": "",
-            "join_date": "2024-01-01",
-            "language": "vi",
-        })
+        mock_user_repo.get_by_id = AsyncMock(
+            return_value={
+                "user_id": 123456789,
+                "balance": 15000.0,
+                "wallet": "",
+                "join_date": "2024-01-01",
+                "language": "vi",
+            }
+        )
 
         result = await user_service.update_balance(123456789, 5000.0)
 
@@ -161,3 +169,41 @@ class TestUserService:
         """Test parsing empty bank info string."""
         result = user_service._parse_bank_info("")
         assert result is None
+
+    @pytest.mark.asyncio
+    async def test_update_language_success(
+        self,
+        user_service: UserService,
+        mock_user_repo: MagicMock,
+    ):
+        """Test updating user language successfully."""
+        mock_user_repo.get_by_id = AsyncMock(
+            return_value={
+                "user_id": 123456789,
+                "balance": 10000.0,
+                "wallet": "",
+                "join_date": "2024-01-01",
+                "language": "vi",
+            }
+        )
+        mock_user_repo.update_language = AsyncMock()
+
+        result = await user_service.update_language(123456789, "en")
+
+        assert result["user_id"] == 123456789
+        assert result["language"] == "en"
+        mock_user_repo.update_language.assert_called_once_with(123456789, "en")
+
+    @pytest.mark.asyncio
+    async def test_update_language_user_not_found(
+        self,
+        user_service: UserService,
+        mock_user_repo: MagicMock,
+    ):
+        """Test updating language when user doesn't exist."""
+        mock_user_repo.get_by_id = AsyncMock(return_value=None)
+
+        with pytest.raises(NotFoundError) as exc_info:
+            await user_service.update_language(999, "en")
+
+        assert "User 999 not found" in str(exc_info.value)

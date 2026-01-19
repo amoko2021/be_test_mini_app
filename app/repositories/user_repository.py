@@ -35,9 +35,7 @@ class UserRepository(BaseRepository):
         )
         return result is not None
 
-    async def create(
-        self, user_id: int, balance: float = 0, wallet: str = ""
-    ) -> None:
+    async def create(self, user_id: int, balance: float = 0, wallet: str = "") -> None:
         """Create user if not exists."""
         await self.execute(
             """

@@ -1,4 +1,3 @@
-import asyncio
 from app.core.database import get_pool
 from app.repositories.prediction_repository import PredictionRepository
 from app.repositories.user_repository import UserRepository
