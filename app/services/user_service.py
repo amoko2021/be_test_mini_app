@@ -24,7 +24,8 @@ class UserService:
         """Get user information by ID."""
         user = await self.user_repo.get_by_id(user_id)
         if not user:
-            raise NotFoundError("User not found")
+            await self.ensure_user_exists(user_id)
+            user = await self.user_repo.get_by_id(user_id)
         return user
 
     async def get_bank_account(self, user_id: int) -> Optional[dict]:
