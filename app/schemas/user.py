@@ -36,6 +36,12 @@ class LanguageUpdate(BaseModel):
     )
 
 
+class TicketUpdate(BaseModel):
+    """Request body for updating user tickets."""
+
+    ticket: int = Field(..., description="Number of tickets to add (can be negative)")
+
+
 class UserInfo(BaseModel):
     """User information response."""
 

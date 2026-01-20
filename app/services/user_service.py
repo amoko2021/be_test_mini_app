@@ -91,6 +91,19 @@ class UserService:
             "language": language,
         }
 
+    async def update_ticket(
+        self,
+        user_id: int,
+        ticket: int,
+    ) -> dict:
+        """Update user's ticket count."""
+        await self.user_repo.update_ticket(user_id, ticket)
+        user = await self.user_repo.get_by_id(user_id)
+        return {
+            "user_id": user_id,
+            "ticket": user["ticket"] if user else ticket,
+        }
+
     async def ensure_user_exists(self, user_id: int) -> None:
         """Ensure user exists in database."""
         await self.user_repo.create(user_id)
