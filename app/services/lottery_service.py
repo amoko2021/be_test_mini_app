@@ -42,9 +42,6 @@ class LotteryService:
             return
 
         # Validate date (ensure it's today's result)
-        today_str = datetime.now(self.tz).strftime(
-            "%d-%-m-%Y"
-        )  # Format: 14-1-2026 based on prompt
         # Prompt says "14-1-2026". Python's %-m removes zero padding on Linux.
         # Let's be careful with date parsing.
         # The API returns "time": "14-1-2026".
@@ -137,10 +134,18 @@ class LotteryService:
 
         # Notify user via Telegram
         if self.telegram:
-            msg = (
-                f"🎉 Chúc mừng! Bạn đã trúng thưởng XSMB ngày {date_str}.\n"
-                f"💰 Số tiền thưởng: {amount:,.0f} VNĐ"
-            )
+            user = await self.user_repo.get_by_id(user_id)
+            lang = user.get("language") if user else "vi"
+            if lang != "vi":
+                msg = (
+                    f"🎉 Congratulations! You won the XSMB lottery on {date_str}.\n"
+                    f"💰 Prize amount: {amount:,.0f} Coins"
+                )
+            else:
+                msg = (
+                    f"🎉 Chúc mừng! Bạn đã trúng thưởng XSMB ngày {date_str}.\n"
+                    f"💰 Số tiền thưởng: {amount:,.0f} Coins"
+                )
             try:
                 await self.telegram.send_message(user_id, msg)
             except Exception as e:
