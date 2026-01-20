@@ -38,6 +38,7 @@ class TestUserService:
                 "wallet": "TEST - 123 - BANK",
                 "join_date": "2024-01-01",
                 "language": "vi",
+                "ticket": 0,
             }
         )
 
@@ -45,6 +46,7 @@ class TestUserService:
 
         assert result["user_id"] == 123456789
         assert result["balance"] == 10000.0
+        assert result["ticket"] == 0
         mock_user_repo.get_by_id.assert_called_once_with(123456789)
 
     @pytest.mark.asyncio
@@ -53,13 +55,24 @@ class TestUserService:
         user_service: UserService,
         mock_user_repo: MagicMock,
     ):
-        """Test getting user info when user doesn't exist."""
-        mock_user_repo.get_by_id = AsyncMock(return_value=None)
+        """Test getting user info when user doesn't exist (should create)."""
+        # First call returns None, second call returns new user
+        new_user = {
+            "user_id": 999,
+            "balance": 0,
+            "wallet": "",
+            "join_date": "2024-01-01",
+            "language": "vi",
+            "ticket": 0,
+        }
+        mock_user_repo.get_by_id = AsyncMock(side_effect=[None, new_user])
+        mock_user_repo.create = AsyncMock()
 
-        with pytest.raises(NotFoundError) as exc_info:
-            await user_service.get_user_info(999)
+        result = await user_service.get_user_info(999)
 
-        assert "User not found" in str(exc_info.value)
+        assert result == new_user
+        assert mock_user_repo.get_by_id.call_count == 2
+        mock_user_repo.create.assert_called_once_with(999)
 
     @pytest.mark.asyncio
     async def test_get_bank_account_success(

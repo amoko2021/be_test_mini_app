@@ -44,6 +44,7 @@ class UserInfo(BaseModel):
     wallet: Optional[str] = Field(default="", description="Wallet/bank info string")
     join_date: str = Field(..., description="Join date in YYYY-MM-DD format")
     language: str = Field(default="vi", description="User language preference")
+    ticket: int = Field(default=0, description="Number of tickets")
 
 
 class UserCreate(BaseModel):
@@ -52,3 +53,4 @@ class UserCreate(BaseModel):
     user_id: int
     balance: float = 0
     wallet: str = ""
+    ticket: int = 0

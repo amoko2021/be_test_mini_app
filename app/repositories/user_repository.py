@@ -13,7 +13,7 @@ class UserRepository(BaseRepository):
         """Get user by ID."""
         row = await self.fetch_one(
             """
-            SELECT user_id, balance, wallet, join_at, language
+            SELECT user_id, balance, wallet, join_at, language, ticket
             FROM users WHERE user_id = $1
             """,
             user_id,
@@ -25,6 +25,7 @@ class UserRepository(BaseRepository):
                 "wallet": row["wallet"],
                 "join_date": row["join_at"].strftime("%Y-%m-%d"),
                 "language": row["language"],
+                "ticket": row["ticket"],
             }
         return None
 
@@ -35,17 +36,20 @@ class UserRepository(BaseRepository):
         )
         return result is not None
 
-    async def create(self, user_id: int, balance: float = 0, wallet: str = "") -> None:
+    async def create(
+        self, user_id: int, balance: float = 0, wallet: str = "", ticket: int = 0
+    ) -> None:
         """Create user if not exists."""
         await self.execute(
             """
-            INSERT INTO users (user_id, balance, wallet)
-            VALUES ($1, $2, $3)
+            INSERT INTO users (user_id, balance, wallet, ticket)
+            VALUES ($1, $2, $3, $4)
             ON CONFLICT (user_id) DO NOTHING
             """,
             user_id,
             balance,
             wallet,
+            ticket,
         )
 
     async def get_balance(self, user_id: int) -> Optional[float]:

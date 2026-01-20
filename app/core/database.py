@@ -45,6 +45,7 @@ class Database:
                     balance FLOAT DEFAULT 0,
                     wallet TEXT DEFAULT '',
                     language TEXT DEFAULT 'vi',
+                    ticket INTEGER DEFAULT 0,
                     join_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
             """)
