@@ -440,3 +440,42 @@ class TestPredictionService:
 
         mock_user_repo.add_balance.assert_called_once_with(987654321, 1000)
         mock_invite_repo.mark_rewarded.assert_called_once_with(123456789)
+
+    @pytest.mark.asyncio
+    async def test_get_total_predictions_today(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+    ):
+        """Test getting total predictions today."""
+        mock_prediction_repo.get_total_predictions_count = AsyncMock(return_value=150)
+
+        result = await prediction_service.get_total_predictions_today()
+
+        assert result == 150
+        mock_prediction_repo.get_total_predictions_count.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_get_total_predictions_api_success(self):
+        """Test GET /total-predictions API success."""
+        from app.main import get_app
+        from httpx import AsyncClient, ASGITransport
+        from app.dependencies import get_prediction_service
+
+        app = get_app()
+        mock_service = MagicMock(spec=PredictionService)
+        mock_service.get_total_predictions_today = AsyncMock(return_value=150)
+
+        app.dependency_overrides[get_prediction_service] = lambda: mock_service
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as ac:
+            response = await ac.get("/total-predictions")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["ok"] is True
+        assert data["data"]["total"] == 150
+
+        app.dependency_overrides.clear()

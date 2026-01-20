@@ -367,6 +367,10 @@ class PredictionService:
         """Legacy: Get today's prediction for user."""
         return await self.prediction_repo.get_today_guess(user_id)
 
+    async def get_total_predictions_today(self) -> int:
+        """Get total number of predictions today across all categories."""
+        return await self.prediction_repo.get_total_predictions_count()
+
     async def _process_invite_reward(self, user_id: int) -> None:
         """Process invite reward if applicable."""
         invite = await self.invite_repo.get_by_invited_user(user_id)

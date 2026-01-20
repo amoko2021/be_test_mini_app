@@ -96,6 +96,7 @@ API documentation available at `http://localhost:8000/docs` (when `DEBUG=True`)
 | POST | /prediction-loto | Create loto prediction | Yes |
 | GET | /prediction/{userId} | Get user predictions | Yes |
 | GET | /prediction/today/{userId} | Get today's prediction | Yes |
+| GET | /total-predictions | Get total predictions today | No |
 
 ### Invites
 

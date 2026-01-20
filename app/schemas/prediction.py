@@ -125,3 +125,9 @@ class TodayPrediction(BaseModel):
 
     guess_number: Optional[str] = Field(default=None, description="Số đề guess")
     guess_number_loto: Optional[str] = Field(default=None, description="Loto guess")
+
+
+class TotalPredictionsResponse(BaseModel):
+    """Response for total predictions today."""
+
+    total: int = Field(..., description="Total number of predictions today")

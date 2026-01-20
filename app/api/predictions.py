@@ -16,6 +16,7 @@ from app.schemas.prediction import (
     CreatePredictionRequest,
     CreatePredictionResponse,
     PredictionCategoriesResponse,
+    TotalPredictionsResponse,
 )
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import PredictionServiceDep
@@ -82,6 +83,15 @@ async def get_prediction_today(
             "guess_number_loto": guess.get("guess_number_loto") if guess else None,
         },
     )
+
+
+@router.get("/total-predictions", response_model=APIResponse[TotalPredictionsResponse])
+async def get_total_predictions(
+    prediction_service: PredictionServiceDep,
+) -> APIResponse:
+    """Get total number of predictions today."""
+    total = await prediction_service.get_total_predictions_today()
+    return APIResponse(ok=True, data={"total": total})
 
 
 @router.get("/my-predictions", response_model=APIResponse[PredictionCategoriesResponse])

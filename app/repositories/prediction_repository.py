@@ -314,6 +314,19 @@ class PredictionRepository(BaseRepository):
             """
         )
 
+    async def get_total_predictions_count(self) -> int:
+        """Get total count of predictions in the new system for TODAY (0h-18h)."""
+        start, end = self._get_today_window()
+        return await self.fetch_value(
+            """
+            SELECT COUNT(*)
+            FROM predictions
+            WHERE created_at >= $1 AND created_at <= $2
+            """,
+            start,
+            end,
+        )
+
     async def mark_user_active(self, user_id: int) -> None:
         """Mark user as active today."""
         await self.execute(
