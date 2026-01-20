@@ -88,7 +88,9 @@ class PredictionService:
             if len(number) != 3 or not number.isdigit():
                 raise ValidationError("Number must be 3 digits for this category")
 
-        count = await self.prediction_repo.get_prediction_count(user_id, category)
+        count = await self.prediction_repo.get_prediction_count(
+            user_id, category, using_ticket=False
+        )
         if count >= self.MAX_PREDICTIONS_PER_CATEGORY:
             raise ValidationError(
                 f"Maximum {self.MAX_PREDICTIONS_PER_CATEGORY} predictions allowed for this category"
@@ -138,7 +140,9 @@ class PredictionService:
             if len(number) != 3 or not number.isdigit():
                 raise ValidationError("Number must be 3 digits for this category")
 
-        count = await self.prediction_repo.get_prediction_count(user_id, category)
+        count = await self.prediction_repo.get_prediction_count(
+            user_id, category, using_ticket=True
+        )
         if count >= self.MAX_PREDICTIONS_PER_CATEGORY:
             raise ValidationError(
                 f"Maximum {self.MAX_PREDICTIONS_PER_CATEGORY} predictions allowed for this category"
@@ -185,17 +189,19 @@ class PredictionService:
         """Remove a prediction by ID."""
         return await self.prediction_repo.delete_prediction(prediction_id, user_id)
 
-    async def get_user_predictions(self, user_id: int) -> PredictionCategoriesResponse:
+    async def get_user_predictions(
+        self, user_id: int, using_ticket: Optional[bool] = None
+    ) -> PredictionCategoriesResponse:
         """Get all predictions for a user grouped by category."""
         categories_data = []
 
         for category, info in self.CATEGORY_INFO.items():
             predictions = await self.prediction_repo.get_predictions_by_category(
-                user_id, category
+                user_id, category, using_ticket
             )
             count = len(predictions)
             last_update = await self.prediction_repo.get_last_update_time(
-                user_id, category
+                user_id, category, using_ticket
             )
 
             category_data = CategoryPredictions(
@@ -215,7 +221,7 @@ class PredictionService:
         return PredictionCategoriesResponse(categories=categories_data)
 
     async def get_user_predictions_with_status(
-        self, user_id: int
+        self, user_id: int, using_ticket: Optional[bool] = None
     ) -> PredictionCategoriesResponse:
         """Get all predictions for a user grouped by category with win status."""
         # Fetch XSMB results to check win status
@@ -242,11 +248,11 @@ class PredictionService:
 
         for category, info in self.CATEGORY_INFO.items():
             predictions = await self.prediction_repo.get_predictions_by_category(
-                user_id, category
+                user_id, category, using_ticket
             )
             count = len(predictions)
             last_update = await self.prediction_repo.get_last_update_time(
-                user_id, category
+                user_id, category, using_ticket
             )
 
             # Calculate is_win array
@@ -284,7 +290,7 @@ class PredictionService:
         return PredictionCategoriesResponse(categories=categories_data)
 
     async def get_category_predictions(
-        self, user_id: int, category: str
+        self, user_id: int, category: str, using_ticket: Optional[bool] = None
     ) -> CategoryPredictions:
         """Get predictions for a specific category."""
         try:
@@ -294,10 +300,12 @@ class PredictionService:
             raise ValidationError(f"Invalid category: {category}")
 
         predictions = await self.prediction_repo.get_predictions_by_category(
-            user_id, category
+            user_id, category, using_ticket
         )
         count = len(predictions)
-        last_update = await self.prediction_repo.get_last_update_time(user_id, category)
+        last_update = await self.prediction_repo.get_last_update_time(
+            user_id, category, using_ticket
+        )
 
         return CategoryPredictions(
             id=info["id"],

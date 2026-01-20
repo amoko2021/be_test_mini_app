@@ -65,25 +65,28 @@ class PredictionRepository(BaseRepository):
         return result == "DELETE 1"
 
     async def get_predictions_by_category(
-        self, user_id: int, category: str
+        self, user_id: int, category: str, using_ticket: Optional[bool] = None
     ) -> List[dict]:
         """Get all predictions for a user in a specific category for TODAY (0h-18h)."""
         start, end = self._get_today_window()
-        rows = await self.fetch_all(
-            """
+
+        query = """
             SELECT id, user_id, category, number, using_ticket, created_at, updated_at
             FROM predictions
             WHERE user_id = $1 
             AND category = $2
             AND created_at >= $3
             AND created_at <= $4
-            ORDER BY created_at ASC
-            """,
-            user_id,
-            category,
-            start,
-            end,
-        )
+        """
+        args = [user_id, category, start, end]
+
+        if using_ticket is not None:
+            query += " AND using_ticket = $5"
+            args.append(using_ticket)
+
+        query += " ORDER BY created_at ASC"
+
+        rows = await self.fetch_all(query, *args)
 
         vn_tz = pytz.timezone("Asia/Ho_Chi_Minh")
         return [
@@ -103,25 +106,31 @@ class PredictionRepository(BaseRepository):
             for row in rows
         ]
 
-    async def get_prediction_count(self, user_id: int, category: str) -> int:
+    async def get_prediction_count(
+        self, user_id: int, category: str, using_ticket: Optional[bool] = None
+    ) -> int:
         """Get count of predictions for a user in a category for TODAY (0h-18h)."""
         start, end = self._get_today_window()
-        return await self.fetch_value(
-            """
+
+        query = """
             SELECT COUNT(*)
             FROM predictions
             WHERE user_id = $1 
             AND category = $2
             AND created_at >= $3
             AND created_at <= $4
-            """,
-            user_id,
-            category,
-            start,
-            end,
-        )
+        """
+        args = [user_id, category, start, end]
 
-    async def get_all_predictions(self, user_id: int) -> dict:
+        if using_ticket is not None:
+            query += " AND using_ticket = $5"
+            args.append(using_ticket)
+
+        return await self.fetch_value(query, *args)
+
+    async def get_all_predictions(
+        self, user_id: int, using_ticket: Optional[bool] = None
+    ) -> dict:
         """Get all predictions grouped by category."""
         categories = [
             PredictionCategory.DB_2,
@@ -131,7 +140,9 @@ class PredictionRepository(BaseRepository):
         ]
         result = {}
         for cat in categories:
-            predictions = await self.get_predictions_by_category(user_id, cat)
+            predictions = await self.get_predictions_by_category(
+                user_id, cat, using_ticket
+            )
             result[cat] = predictions
         return result
 
@@ -160,17 +171,22 @@ class PredictionRepository(BaseRepository):
         )
         return count > 0
 
-    async def get_last_update_time(self, user_id: int, category: str) -> Optional[str]:
+    async def get_last_update_time(
+        self, user_id: int, category: str, using_ticket: Optional[bool] = None
+    ) -> Optional[str]:
         """Get the last update time for a category."""
-        row = await self.fetch_one(
-            """
+        query = """
             SELECT MAX(updated_at) as last_update
             FROM predictions
             WHERE user_id = $1 AND category = $2
-            """,
-            user_id,
-            category,
-        )
+        """
+        args = [user_id, category]
+
+        if using_ticket is not None:
+            query += " AND using_ticket = $3"
+            args.append(using_ticket)
+
+        row = await self.fetch_one(query, *args)
         if row and row["last_update"]:
             vn_tz = pytz.timezone("Asia/Ho_Chi_Minh")
             return row["last_update"].astimezone(vn_tz).strftime("%H:%M")
