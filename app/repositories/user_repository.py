@@ -92,6 +92,24 @@ class UserRepository(BaseRepository):
             user_id,
         )
 
+    async def add_ticket(self, user_id: int, ticket: int) -> None:
+        """Add tickets to user. Creates user if not exists."""
+        await self.create(user_id)
+        await self.execute(
+            "UPDATE users SET ticket = ticket + $1 WHERE user_id = $2",
+            ticket,
+            user_id,
+        )
+
+    async def set_ticket(self, user_id: int, ticket: int) -> None:
+        """Set user ticket count. Creates user if not exists."""
+        await self.create(user_id)
+        await self.execute(
+            "UPDATE users SET ticket = $1 WHERE user_id = $2",
+            ticket,
+            user_id,
+        )
+
     async def get_all_ids(self) -> list[int]:
         """Get all user IDs."""
         rows = await self.fetch_all("SELECT user_id FROM users")
