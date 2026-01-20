@@ -21,23 +21,24 @@ class PredictionRepository(BaseRepository):
         return start, end
 
     async def create_prediction(
-        self, user_id: int, category: str, number: str
+        self, user_id: int, category: str, number: str, using_ticket: bool = False
     ) -> Optional[dict]:
         """Create a new prediction."""
         # Check if prediction exists for TODAY only
-        if await self.prediction_exists(user_id, category, number):
+        if await self.prediction_exists(user_id, category, number, using_ticket):
             return None
 
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                INSERT INTO predictions (user_id, category, number, created_at, updated_at)
-                VALUES ($1, $2, $3, NOW(), NOW())
-                RETURNING id, user_id, category, number, created_at, updated_at
+                INSERT INTO predictions (user_id, category, number, using_ticket, created_at, updated_at)
+                VALUES ($1, $2, $3, $4, NOW(), NOW())
+                RETURNING id, user_id, category, number, using_ticket, created_at, updated_at
                 """,
                 user_id,
                 category,
                 number,
+                using_ticket,
             )
             if row:
                 return {
@@ -45,6 +46,7 @@ class PredictionRepository(BaseRepository):
                     "user_id": row["user_id"],
                     "category": row["category"],
                     "number": row["number"],
+                    "using_ticket": row["using_ticket"],
                     "created_at": row["created_at"],
                     "updated_at": row["updated_at"],
                 }
@@ -69,7 +71,7 @@ class PredictionRepository(BaseRepository):
         start, end = self._get_today_window()
         rows = await self.fetch_all(
             """
-            SELECT id, user_id, category, number, created_at, updated_at
+            SELECT id, user_id, category, number, using_ticket, created_at, updated_at
             FROM predictions
             WHERE user_id = $1 
             AND category = $2
@@ -90,6 +92,7 @@ class PredictionRepository(BaseRepository):
                 "user_id": row["user_id"],
                 "category": row["category"],
                 "number": row["number"],
+                "using_ticket": row["using_ticket"],
                 "created_at": (
                     row["created_at"].astimezone(vn_tz) if row["created_at"] else None
                 ),
@@ -132,7 +135,9 @@ class PredictionRepository(BaseRepository):
             result[cat] = predictions
         return result
 
-    async def prediction_exists(self, user_id: int, category: str, number: str) -> bool:
+    async def prediction_exists(
+        self, user_id: int, category: str, number: str, using_ticket: bool = False
+    ) -> bool:
         """Check if a prediction already exists for TODAY."""
         start, end = self._get_today_window()
         count = await self.fetch_value(
@@ -142,12 +147,14 @@ class PredictionRepository(BaseRepository):
             WHERE user_id = $1 
             AND category = $2 
             AND number = $3
-            AND created_at >= $4
-            AND created_at <= $5
+            AND using_ticket = $4
+            AND created_at >= $5
+            AND created_at <= $6
             """,
             user_id,
             category,
             number,
+            using_ticket,
             start,
             end,
         )
@@ -186,7 +193,7 @@ class PredictionRepository(BaseRepository):
         start, end = self._get_today_window()
         rows = await self.fetch_all(
             """
-            SELECT user_id, category, number
+            SELECT user_id, category, number, using_ticket
             FROM predictions
             WHERE created_at >= $1 AND created_at <= $2
             """,

@@ -51,8 +51,9 @@ class TestPredictionService:
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
         mock_invite_repo: MagicMock,
+        mock_user_repo: MagicMock,
     ):
-        """Test successful prediction addition."""
+        """Test successful prediction addition (Free)."""
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
         mock_prediction_repo.create_prediction = AsyncMock(
@@ -76,6 +77,65 @@ class TestPredictionService:
 
         assert result["user_id"] == 123456789
         assert result["number"] == "89"
+        mock_user_repo.add_ticket.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_add_ticket_prediction_success(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+        mock_invite_repo: MagicMock,
+        mock_user_repo: MagicMock,
+    ):
+        """Test successful ticket prediction addition."""
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
+        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_prediction_repo.create_prediction = AsyncMock(
+            return_value={
+                "id": 1,
+                "user_id": 123456789,
+                "category": "db_2",
+                "number": "89",
+                "created_at": None,
+                "updated_at": None,
+            }
+        )
+        mock_prediction_repo.mark_user_active = AsyncMock()
+        mock_invite_repo.get_by_invited_user = AsyncMock(return_value=None)
+        mock_user_repo.get_by_id = AsyncMock(return_value={"ticket": 5})
+        mock_user_repo.add_ticket = AsyncMock()
+
+        result = await prediction_service.add_ticket_prediction(
+            user_id=123456789,
+            category="db_2",
+            number="89",
+        )
+
+        assert result["user_id"] == 123456789
+        assert result["number"] == "89"
+        mock_user_repo.add_ticket.assert_called_once_with(123456789, -1)
+
+    @pytest.mark.asyncio
+    async def test_add_ticket_prediction_insufficient_tickets(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+        mock_user_repo: MagicMock,
+    ):
+        """Test adding ticket prediction with insufficient tickets."""
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
+        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_user_repo.get_by_id = AsyncMock(return_value={"ticket": 0})
+
+        with pytest.raises(ValidationError) as exc_info:
+            await prediction_service.add_ticket_prediction(
+                user_id=123456789,
+                category="db_2",
+                number="89",
+            )
+
+        assert "Insufficient tickets" in str(exc_info.value)
+        mock_prediction_repo.create_prediction.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_add_prediction_max_limit(
@@ -138,6 +198,33 @@ class TestPredictionService:
             )
 
         assert "already exists" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_add_ticket_prediction_refund_on_failure(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+        mock_user_repo: MagicMock,
+    ):
+        """Test ticket refund when prediction creation fails."""
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
+        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_user_repo.get_by_id = AsyncMock(return_value={"ticket": 5})
+        mock_user_repo.add_ticket = AsyncMock()
+        mock_prediction_repo.create_prediction = AsyncMock(return_value=None)
+
+        with pytest.raises(ValidationError) as exc_info:
+            await prediction_service.add_ticket_prediction(
+                user_id=123456789,
+                category="db_2",
+                number="89",
+            )
+
+        assert "Failed to create prediction" in str(exc_info.value)
+        # Should be called twice: once to deduct (-1), once to refund (+1)
+        assert mock_user_repo.add_ticket.call_count == 2
+        mock_user_repo.add_ticket.assert_any_call(123456789, -1)
+        mock_user_repo.add_ticket.assert_any_call(123456789, 1)
 
     @pytest.mark.asyncio
     async def test_remove_prediction_success(

@@ -94,16 +94,83 @@ class PredictionService:
                 f"Maximum {self.MAX_PREDICTIONS_PER_CATEGORY} predictions allowed for this category"
             )
 
-        exists = await self.prediction_repo.prediction_exists(user_id, category, number)
+        exists = await self.prediction_repo.prediction_exists(
+            user_id, category, number, using_ticket=False
+        )
         if exists:
             raise ConflictError(
                 "This prediction already exists",
                 details={"category": category, "number": number},
             )
 
-        result = await self.prediction_repo.create_prediction(user_id, category, number)
+        result = await self.prediction_repo.create_prediction(
+            user_id, category, number, using_ticket=False
+        )
         if not result:
             raise ValidationError("Failed to create prediction")
+
+        # Mark user active
+        await self.prediction_repo.mark_user_active(user_id)
+
+        # Handle invite reward on first prediction
+        if count == 0:
+            await self._process_invite_reward(user_id)
+
+        return result
+
+    async def add_ticket_prediction(
+        self, user_id: int, category: str, number: str
+    ) -> dict:
+        """
+        Add a new paid prediction (using ticket) for a user in a category.
+        Validates max count, duplicates, and ticket balance.
+        """
+        try:
+            category_enum = PredictionCategory(category)
+        except ValueError:
+            raise ValidationError(f"Invalid category: {category}")
+
+        # Validate number format based on category
+        if category_enum in [PredictionCategory.DB_2, PredictionCategory.LOTO_2]:
+            if len(number) != 2 or not number.isdigit():
+                raise ValidationError("Number must be 2 digits for this category")
+        elif category_enum in [PredictionCategory.DB_3, PredictionCategory.LOTO_3]:
+            if len(number) != 3 or not number.isdigit():
+                raise ValidationError("Number must be 3 digits for this category")
+
+        count = await self.prediction_repo.get_prediction_count(user_id, category)
+        if count >= self.MAX_PREDICTIONS_PER_CATEGORY:
+            raise ValidationError(
+                f"Maximum {self.MAX_PREDICTIONS_PER_CATEGORY} predictions allowed for this category"
+            )
+
+        exists = await self.prediction_repo.prediction_exists(
+            user_id, category, number, using_ticket=True
+        )
+        if exists:
+            raise ConflictError(
+                "This prediction already exists",
+                details={"category": category, "number": number},
+            )
+
+        # Check ticket balance
+        user = await self.user_repo.get_by_id(user_id)
+        if not user or user.get("ticket", 0) < 1:
+            raise ValidationError("Insufficient tickets")
+
+        # Deduct ticket
+        await self.user_repo.add_ticket(user_id, -1)
+
+        try:
+            result = await self.prediction_repo.create_prediction(
+                user_id, category, number, using_ticket=True
+            )
+            if not result:
+                raise ValidationError("Failed to create prediction")
+        except Exception:
+            # Refund ticket on any error
+            await self.user_repo.add_ticket(user_id, 1)
+            raise
 
         # Mark user active
         await self.prediction_repo.mark_user_active(user_id)

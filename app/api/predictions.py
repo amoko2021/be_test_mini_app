@@ -112,8 +112,25 @@ async def add_prediction(
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],
     prediction_service: PredictionServiceDep,
 ) -> APIResponse:
-    """Add a new prediction for a category."""
+    """Add a new prediction for a category (Free)."""
     result = await prediction_service.add_prediction(
+        user_id=auth.user_id,
+        category=body.category,
+        number=body.number,
+    )
+    return APIResponse(ok=True, message="Prediction added successfully", data=result)
+
+
+@router.post(
+    "/my-predictions/ticket", response_model=APIResponse[CreatePredictionResponse]
+)
+async def add_ticket_prediction(
+    body: CreatePredictionRequest,
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    prediction_service: PredictionServiceDep,
+) -> APIResponse:
+    """Add a new prediction for a category using a ticket."""
+    result = await prediction_service.add_ticket_prediction(
         user_id=auth.user_id,
         category=body.category,
         number=body.number,

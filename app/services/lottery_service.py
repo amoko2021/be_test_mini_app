@@ -85,25 +85,32 @@ class LotteryService:
             user_id = pred["user_id"]
             category = pred["category"]
             number = pred["number"]
+            using_ticket = pred.get("using_ticket", False)
             reward = 0
 
             if category == PredictionCategory.DB_2:
                 if number == db_2_result:
-                    reward = 10000
+                    reward = 2000000 if using_ticket else 10000
 
             elif category == PredictionCategory.DB_3:
                 if number == db_3_result:
-                    reward = 50000
+                    reward = 20000000 if using_ticket else 50000
 
             elif category == PredictionCategory.LOTO_2:
                 # Count occurrences (nháy)
                 count = loto_2_results.count(number)
-                reward = count * 3000
+                if using_ticket:
+                    reward = count * 78000
+                else:
+                    reward = count * 3000
 
             elif category == PredictionCategory.LOTO_3:
                 # Count occurrences
                 count = loto_3_results.count(number)
-                reward = count * 10000
+                if using_ticket:
+                    reward = count * 500000
+                else:
+                    reward = count * 10000
 
             if reward > 0:
                 user_rewards[user_id] = user_rewards.get(user_id, 0) + reward
