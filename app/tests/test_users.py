@@ -220,28 +220,3 @@ class TestUserService:
             await user_service.update_language(999, "en")
 
         assert "User 999 not found" in str(exc_info.value)
-
-    @pytest.mark.asyncio
-    async def test_update_ticket(
-        self,
-        user_service: UserService,
-        mock_user_repo: MagicMock,
-    ):
-        """Test updating user tickets."""
-        mock_user_repo.update_ticket = AsyncMock()
-        mock_user_repo.get_by_id = AsyncMock(
-            return_value={
-                "user_id": 123456789,
-                "balance": 10000.0,
-                "wallet": "",
-                "join_date": "2024-01-01",
-                "language": "vi",
-                "ticket": 5,
-            }
-        )
-
-        result = await user_service.update_ticket(123456789, 2)
-
-        assert result["user_id"] == 123456789
-        assert result["ticket"] == 5
-        mock_user_repo.update_ticket.assert_called_once_with(123456789, 2)

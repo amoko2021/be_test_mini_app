@@ -12,7 +12,6 @@ from app.schemas import (
     BankAccountUpdate,
     BalanceUpdate,
     LanguageUpdate,
-    TicketUpdate,
 )
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import UserServiceDep, SettingsDep
@@ -93,18 +92,3 @@ async def update_language(
         language=body.language,
     )
     return APIResponse(ok=True, message="Language updated successfully", data=data)
-
-
-@router.put("/ticket/{user_id}")
-async def update_ticket(
-    user_id: int,
-    body: TicketUpdate,
-    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
-    user_service: UserServiceDep,
-) -> APIResponse:
-    """Update user's ticket count."""
-    data = await user_service.update_ticket(
-        user_id=user_id,
-        ticket=body.ticket,
-    )
-    return APIResponse(ok=True, message="Ticket updated successfully", data=data)
