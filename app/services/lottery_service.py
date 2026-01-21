@@ -91,7 +91,7 @@ class LotteryService:
 
             elif category == PredictionCategory.DB_3:
                 if number == db_3_result:
-                    reward = 20000000 if using_ticket else 50000
+                    reward = 12000000 if using_ticket else 50000
 
             elif category == PredictionCategory.LOTO_2:
                 # Count occurrences (nháy)
