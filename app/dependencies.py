@@ -139,7 +139,9 @@ async def get_lottery_service(
 ) -> LotteryService:
     """Get LotteryService instance."""
     telegram = get_telegram_service(settings)
-    return LotteryService(prediction_repo, user_repo, transaction_repo, telegram)
+    return LotteryService(
+        prediction_repo, user_repo, transaction_repo, settings, telegram
+    )
 
 
 async def get_prediction_service(
@@ -167,7 +169,8 @@ async def get_postback_service(
     user_repo: UserRepoDep,
 ) -> PostbackService:
     """Get PostbackService instance."""
-    return PostbackService(settings, transaction_repo, user_repo)
+    telegram = get_telegram_service(settings)
+    return PostbackService(settings, transaction_repo, user_repo, telegram)
 
 
 async def get_log_service(log_repo: LogRepoDep) -> LogService:

@@ -7,6 +7,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 
 from app.services.postback_service import PostbackService
+from app.services.telegram_service import TelegramService
 from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.user_repository import UserRepository
 from app.config import Settings
@@ -23,6 +24,7 @@ class TestPostbackService:
             bot_token="test_bot_token",
             database_url="postgresql://test:test@localhost/test",
             app_secure_hash="test_secure_hash",
+            sub_channel_id=-100123456789,
         )
 
     @pytest.fixture
@@ -36,14 +38,22 @@ class TestPostbackService:
         return MagicMock(spec=UserRepository)
 
     @pytest.fixture
+    def mock_telegram_service(self) -> MagicMock:
+        """Create mock TelegramService."""
+        return MagicMock(spec=TelegramService)
+
+    @pytest.fixture
     def postback_service(
         self,
         settings: Settings,
         mock_transaction_repo: MagicMock,
         mock_user_repo: MagicMock,
+        mock_telegram_service: MagicMock,
     ) -> PostbackService:
         """Create PostbackService with mocked dependencies."""
-        return PostbackService(settings, mock_transaction_repo, mock_user_repo)
+        return PostbackService(
+            settings, mock_transaction_repo, mock_user_repo, mock_telegram_service
+        )
 
     def create_valid_hash(self, trans_id: str, secure_hash: str) -> str:
         """Create valid secure hash for testing."""
@@ -102,6 +112,37 @@ class TestPostbackService:
         assert result["ok"] is True
         assert result["amount_added"] == 1000.0
         mock_user_repo.add_balance.assert_called_once_with(123456789, 1000.0)
+
+    @pytest.mark.asyncio
+    async def test_process_postback_large_amount_notification(
+        self,
+        postback_service: PostbackService,
+        mock_transaction_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        mock_telegram_service: MagicMock,
+    ):
+        """Test notification for large transaction amount."""
+        trans_id = "trans_large"
+        valid_hash = self.create_valid_hash(trans_id, "test_secure_hash")
+        amount = 15000.0
+
+        mock_user_repo.add_balance = AsyncMock()
+        mock_transaction_repo.upsert = AsyncMock()
+        mock_telegram_service.send_message = AsyncMock()
+
+        await postback_service.process_postback(
+            trans_id=trans_id,
+            user_id=123456789,
+            amount_local=amount,
+            status=1,
+            postback_type="complete",
+            secure_hash=valid_hash,
+        )
+
+        mock_telegram_service.send_message.assert_called_once()
+        call_args = mock_telegram_service.send_message.call_args
+        assert call_args.kwargs["chat_id"] == -100123456789
+        assert "15,000" in call_args.kwargs["text"]
 
     @pytest.mark.asyncio
     async def test_process_postback_screenout_no_bonus(

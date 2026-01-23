@@ -8,6 +8,7 @@ from typing import Optional
 from app.config import Settings
 from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.user_repository import UserRepository
+from app.services.telegram_service import TelegramService
 from app.core.exceptions import InvalidHashError, NotFoundError
 
 
@@ -19,10 +20,12 @@ class PostbackService:
         settings: Settings,
         transaction_repo: TransactionRepository,
         user_repo: UserRepository,
+        telegram_service: TelegramService,
     ):
         self.settings = settings
         self.transaction_repo = transaction_repo
         self.user_repo = user_repo
+        self.telegram_service = telegram_service
 
     def validate_hash(self, trans_id: str, secure_hash: str) -> bool:
         """Validate secure hash using MD5."""
@@ -139,6 +142,23 @@ class PostbackService:
             status=1,
             trans_type=postback_type,
         )
+
+        # Send Telegram notification for large transactions
+        if should_add_balance and amount_local > 10000:
+            try:
+                msg = (
+                    f"💰 <b>Large Transaction Alert</b>\n"
+                    f"User: {user_id}\n"
+                    f"Amount: {amount_local:,.0f}\n"
+                    f"Type: {postback_type}\n"
+                    f"Trans ID: {trans_id}"
+                )
+                await self.telegram_service.send_message(
+                    chat_id=self.settings.sub_channel_id,
+                    text=msg,
+                )
+            except Exception as e:
+                print(f"Failed to send Telegram notification: {e}")
 
         if should_add_balance:
             return {

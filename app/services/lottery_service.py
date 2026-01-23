@@ -9,6 +9,7 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.schemas.prediction import PredictionCategory
 from app.services.telegram_service import TelegramService
+from app.config import Settings
 
 
 class LotteryService:
@@ -19,11 +20,13 @@ class LotteryService:
         prediction_repo: PredictionRepository,
         user_repo: UserRepository,
         transaction_repo: TransactionRepository,
+        settings: Settings,
         telegram_service: Optional[TelegramService] = None,
     ):
         self.prediction_repo = prediction_repo
         self.user_repo = user_repo
         self.transaction_repo = transaction_repo
+        self.settings = settings
         self.telegram = telegram_service
         self.tz = pytz.timezone("Asia/Ho_Chi_Minh")
 
@@ -134,6 +137,7 @@ class LotteryService:
 
         # Notify user via Telegram
         if self.telegram:
+            # Notify user
             user = await self.user_repo.get_by_id(user_id)
             lang = user.get("language") if user else "vi"
             if lang != "vi":
@@ -150,3 +154,20 @@ class LotteryService:
                 await self.telegram.send_message(user_id, msg)
             except Exception as e:
                 print(f"Failed to send telegram message to {user_id}: {e}")
+
+            # Notify sub-channel for large wins
+            if amount > 10000:
+                try:
+                    admin_msg = (
+                        f"🎰 <b>Lottery Win Alert</b>\n"
+                        f"User: {user_id}\n"
+                        f"Amount: {amount:,.0f}\n"
+                        f"Date: {date_str}\n"
+                        f"Trans ID: {trans_id}"
+                    )
+                    await self.telegram.send_message(
+                        chat_id=self.settings.sub_channel_id,
+                        text=admin_msg,
+                    )
+                except Exception as e:
+                    print(f"Failed to send admin notification: {e}")
