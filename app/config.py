@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     # Optional settings with defaults
     sub_channel_id: int = -1001783558982
-    channel_id: int = -1001783558982
+    channel_id: int = -1001726641077
     app_secure_hash: str = "7kvhJ8lE03UyvH9vvXiG2k90em4UcPrB"
 
     # Server settings
