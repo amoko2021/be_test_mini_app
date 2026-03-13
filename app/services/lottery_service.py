@@ -150,6 +150,10 @@ class LotteryService:
                 )
             except Exception as e:
                 print(f"Failed to send daily summary: {e}")
+        else:
+            print(
+                "Telegram service or channel ID not configured, skipping summary message."
+            )
 
     async def _award_user(self, user_id: int, amount: float, date_str: str):
         # Add balance
