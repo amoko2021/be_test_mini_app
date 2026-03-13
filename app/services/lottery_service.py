@@ -80,6 +80,11 @@ class LotteryService:
 
         # Group by user
         user_rewards: Dict[int, float] = {}
+        total_joins = len(predictions)
+        total_free_reward = 0.0
+        total_ticket_reward = 0.0
+        free_winners = set()
+        ticket_winners = set()
 
         for pred in predictions:
             user_id = pred["user_id"]
@@ -114,11 +119,37 @@ class LotteryService:
 
             if reward > 0:
                 user_rewards[user_id] = user_rewards.get(user_id, 0) + reward
+                if using_ticket:
+                    total_ticket_reward += reward
+                    ticket_winners.add(user_id)
+                else:
+                    total_free_reward += reward
+                    free_winners.add(user_id)
 
         # 4. Distribute rewards
         for user_id, total_reward in user_rewards.items():
             if total_reward > 0:
                 await self._award_user(user_id, total_reward, api_time)
+
+        # 5. Send summary to sub-channel
+        if self.telegram and self.settings.sub_channel_id:
+            summary_msg = (
+                f"📊 <b>Tổng kết XSMB ngày ({api_time})</b>\n\n"
+                f"👥 Tổng lượt tham gia: {total_joins}\n\n"
+                f"🆓 <b>Miễn phí:</b>\n"
+                f"💰 Tổng thưởng: {total_free_reward:,.0f} Coins\n"
+                f"🏆 Người trúng: {', '.join(map(str, free_winners)) if free_winners else 'Không có'}\n\n"
+                f"🎟 <b>Vé:</b>\n"
+                f"💰 Tổng thưởng: {total_ticket_reward:,.0f} Coins\n"
+                f"🏆 Người trúng: {', '.join(map(str, ticket_winners)) if ticket_winners else 'Không có'}"
+            )
+            try:
+                await self.telegram.send_message(
+                    chat_id=self.settings.sub_channel_id,
+                    text=summary_msg,
+                )
+            except Exception as e:
+                print(f"Failed to send daily summary: {e}")
 
     async def _award_user(self, user_id: int, amount: float, date_str: str):
         # Add balance
