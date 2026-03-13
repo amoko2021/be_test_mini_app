@@ -140,7 +140,7 @@ class LotteryService:
                 f"💰 Tổng thưởng: {total_free_reward:,.0f} Coins\n"
                 f"🏆 Người trúng: {', '.join(map(str, free_winners)) if free_winners else 'Không có'}\n\n"
                 f"🎟 <b>Vé:</b>\n"
-                f"💰 Tổng thưởng: {total_ticket_reward:,.0f} Coins\n"
+                f"💰 Tổng thưởng: {total_ticket_reward:,.0f} VND\n"
                 f"🏆 Người trúng: {', '.join(map(str, ticket_winners)) if ticket_winners else 'Không có'}"
             )
             try:
