@@ -2,7 +2,7 @@
 User-related routes.
 """
 
-from typing import Annotated
+from typing import Annotated, Optional
 from fastapi import APIRouter, Depends
 
 from app.schemas import (
@@ -13,6 +13,7 @@ from app.schemas import (
     BalanceUpdate,
     LanguageUpdate,
     TicketUpdate,
+    MembershipResponse,
 )
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import UserServiceDep, SettingsDep
@@ -30,6 +31,28 @@ async def get_user_info(
 ) -> APIResponse:
     """Get user information by ID."""
     data = await user_service.get_user_info(user_id)
+    return APIResponse(ok=True, data=data)
+
+
+@router.get(
+    "/check-membership/{user_id}", response_model=APIResponse[MembershipResponse]
+)
+async def check_membership(
+    user_id: int,
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    user_service: UserServiceDep,
+    settings: SettingsDep,
+    channel_id: Optional[int] = None,
+) -> APIResponse:
+    """
+    Check if user is a member of a Telegram channel.
+    If channel_id is not provided, uses the default channel_id from settings.
+    """
+    target_channel = channel_id or settings.channel_id
+    data = await user_service.check_membership(
+        user_id=user_id,
+        channel_id=target_channel,
+    )
     return APIResponse(ok=True, data=data)
 
 
@@ -75,7 +98,7 @@ async def update_balance(
     data = await user_service.update_balance(
         user_id=user_id,
         amount=body.amount,
-        channel_id=settings.sub_channel_id,
+        channel_id=settings.channel_id,
     )
     return APIResponse(ok=True, message="Balance updated successfully", data=data)
 

@@ -132,7 +132,7 @@ class LotteryService:
                 await self._award_user(user_id, total_reward, api_time)
 
         # 5. Send summary to sub-channel
-        if self.telegram and self.settings.sub_channel_id:
+        if self.telegram and self.settings.channel_id:
             summary_msg = (
                 f"📊 <b>Tổng kết XSMB ngày ({api_time})</b>\n\n"
                 f"👥 Tổng lượt tham gia: {total_joins}\n\n"
@@ -145,7 +145,7 @@ class LotteryService:
             )
             try:
                 await self.telegram.send_message(
-                    chat_id=self.settings.sub_channel_id,
+                    chat_id=self.settings.channel_id,
                     text=summary_msg,
                 )
             except Exception as e:
@@ -197,7 +197,7 @@ class LotteryService:
                         f"Trans ID: {trans_id}"
                     )
                     await self.telegram.send_message(
-                        chat_id=self.settings.sub_channel_id,
+                        chat_id=self.settings.channel_id,
                         text=admin_msg,
                     )
                 except Exception as e:

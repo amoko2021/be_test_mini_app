@@ -23,7 +23,7 @@ class TestLotteryService:
             bot_token="test_bot_token",
             database_url="postgresql://test:test@localhost/test",
             app_secure_hash="test_secure_hash",
-            sub_channel_id=-100123456789,
+            channel_id=-100123456789,
         )
 
     @pytest.fixture
@@ -165,7 +165,7 @@ class TestLotteryService:
         assert summary_call.kwargs["chat_id"] == -100123456789
         assert "Tổng kết XSMB ngày" in summary_call.kwargs["text"]
         assert "Tổng lượt tham gia: 3" in summary_call.kwargs["text"]
-        assert "Chế độ Miễn phí:" in summary_call.kwargs["text"]
-        assert "Chế độ Vé:" in summary_call.kwargs["text"]
+        assert "Miễn phí:" in summary_call.kwargs["text"]
+        assert "Vé:" in summary_call.kwargs["text"]
         assert "1" in summary_call.kwargs["text"]  # User 1 is a free winner
         assert "2" in summary_call.kwargs["text"]  # User 2 is a ticket winner

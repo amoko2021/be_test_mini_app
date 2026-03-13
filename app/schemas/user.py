@@ -60,3 +60,10 @@ class UserCreate(BaseModel):
     balance: float = 0
     wallet: str = ""
     ticket: int = 0
+
+
+class MembershipResponse(BaseModel):
+    """Membership status response."""
+
+    user_id: int = Field(..., description="Telegram user ID")
+    is_joined: bool = Field(..., description="Whether the user has joined the channel")

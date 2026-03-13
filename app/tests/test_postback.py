@@ -24,7 +24,7 @@ class TestPostbackService:
             bot_token="test_bot_token",
             database_url="postgresql://test:test@localhost/test",
             app_secure_hash="test_secure_hash",
-            sub_channel_id=-100123456789,
+            channel_id=-100123456789,
         )
 
     @pytest.fixture

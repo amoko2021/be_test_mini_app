@@ -154,7 +154,7 @@ class PostbackService:
                     f"Trans ID: {trans_id}"
                 )
                 await self.telegram_service.send_message(
-                    chat_id=self.settings.sub_channel_id,
+                    chat_id=self.settings.channel_id,
                     text=msg,
                 )
             except Exception as e:

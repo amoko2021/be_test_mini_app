@@ -117,6 +117,14 @@ class UserService:
             "ticket": user["ticket"] if user else ticket,
         }
 
+    async def check_membership(self, user_id: int, channel_id: int) -> dict:
+        """Check if user is a member of the Telegram channel."""
+        if not self.telegram:
+            return {"user_id": user_id, "is_joined": False}
+
+        is_joined = await self.telegram.is_user_member(user_id, channel_id)
+        return {"user_id": user_id, "is_joined": is_joined}
+
     async def ensure_user_exists(self, user_id: int) -> None:
         """Ensure user exists in database."""
         await self.user_repo.create(user_id)

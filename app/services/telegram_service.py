@@ -84,3 +84,32 @@ class TelegramService:
             "inline_keyboard": [[{"text": button_text, "web_app": {"url": webapp_url}}]]
         }
         return await self.send_message(chat_id, text, reply_markup=reply_markup)
+
+    async def is_user_member(self, user_id: int, chat_id: int) -> bool:
+        """
+        Check if user is a member of a chat/channel.
+        Returns True if member, administrator, or creator.
+        """
+        async with self.semaphore:
+            try:
+                async with httpx.AsyncClient(timeout=10) as client:
+                    response = await client.get(
+                        f"{self.api_url}/getChatMember",
+                        params={"chat_id": chat_id, "user_id": user_id},
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+
+                    if data.get("ok"):
+                        status = data.get("result", {}).get("status")
+                        return status in ["member", "administrator", "creator"]
+
+                    return False
+
+            except Exception as e:
+                print(f"Error checking Telegram membership: {e}")
+                return False
+
+            finally:
+                # Rate limiting delay
+                await asyncio.sleep(0.04)

@@ -20,9 +20,19 @@ class TestUserService:
         return repo
 
     @pytest.fixture
-    def user_service(self, mock_user_repo: MagicMock) -> UserService:
-        """Create UserService with mocked repository."""
-        return UserService(mock_user_repo, telegram_service=None)
+    def mock_telegram_service(self) -> MagicMock:
+        """Create mock TelegramService."""
+        from app.services.telegram_service import TelegramService
+
+        service = MagicMock(spec=TelegramService)
+        return service
+
+    @pytest.fixture
+    def user_service(
+        self, mock_user_repo: MagicMock, mock_telegram_service: MagicMock
+    ) -> UserService:
+        """Create UserService with mocked repository and telegram service."""
+        return UserService(mock_user_repo, telegram_service=mock_telegram_service)
 
     @pytest.mark.asyncio
     async def test_get_user_info_success(
@@ -270,3 +280,38 @@ class TestUserService:
         assert result["user_id"] == 123456789
         assert result["ticket"] == 10
         mock_user_repo.set_ticket.assert_called_once_with(123456789, 10)
+
+    @pytest.mark.asyncio
+    async def test_check_membership_success(
+        self,
+        user_service: UserService,
+        mock_telegram_service: MagicMock,
+    ):
+        """Test checking user membership successfully."""
+        mock_telegram_service.is_user_member = AsyncMock(return_value=True)
+
+        result = await user_service.check_membership(123456789, -100123456789)
+
+        assert result["user_id"] == 123456789
+        assert result["is_joined"] is True
+        mock_telegram_service.is_user_member.assert_called_once_with(
+            123456789, -100123456789
+        )
+
+    @pytest.mark.asyncio
+    async def test_check_membership_custom_channel(
+        self,
+        user_service: UserService,
+        mock_telegram_service: MagicMock,
+    ):
+        """Test checking user membership with a custom channel ID."""
+        custom_channel = -999888777
+        mock_telegram_service.is_user_member = AsyncMock(return_value=False)
+
+        result = await user_service.check_membership(123456789, custom_channel)
+
+        assert result["user_id"] == 123456789
+        assert result["is_joined"] is False
+        mock_telegram_service.is_user_member.assert_called_once_with(
+            123456789, custom_channel
+        )
