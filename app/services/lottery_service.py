@@ -132,6 +132,9 @@ class LotteryService:
                 await self._award_user(user_id, total_reward, api_time)
 
         # 5. Send summary to sub-channel
+        print(
+            f"self.telegram: {self.telegram}, self.settings.channel_id: {self.settings.channel_id}"
+        )
         if self.telegram and self.settings.channel_id:
             summary_msg = (
                 f"📊 <b>Tổng kết XSMB ngày ({api_time})</b>\n\n"
