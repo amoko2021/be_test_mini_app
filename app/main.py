@@ -22,6 +22,9 @@ from app.jobs.xsmb_job import run_lottery_check
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifespan manager for startup and shutdown events."""
     settings = get_settings()
+    print(settings.telegram_api_url)
+    print(settings.database_url_async)
+    print(settings.channel_id)
 
     # Startup: Initialize database connection
     database_module.db = Database(settings)
