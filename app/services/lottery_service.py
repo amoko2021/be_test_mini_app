@@ -206,3 +206,7 @@ class LotteryService:
                     )
                 except Exception as e:
                     print(f"Failed to send admin notification: {e}")
+        else:
+            print(
+                f"Telegram service not configured, skipping user notification for user {user_id}."
+            )
