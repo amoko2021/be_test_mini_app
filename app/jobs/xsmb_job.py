@@ -30,7 +30,13 @@ async def run_lottery_check():
         telegram_service = TelegramService(settings)
 
         # Initialize Lottery Service
-        service = LotteryService(pred_repo, user_repo, trans_repo, telegram_service)
+        service = LotteryService(
+            pred_repo,
+            user_repo,
+            trans_repo,
+            settings,
+            telegram_service,
+        )
 
         # Run check
         await service.process_daily_results()
