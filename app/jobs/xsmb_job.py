@@ -24,6 +24,9 @@ async def run_lottery_check():
 
         # Initialize Telegram Service
         settings = get_settings()
+        print(
+            f"settings.telegram_api_url: {settings.telegram_api_url}, settings.channel_id: {settings.channel_id}"
+        )
         telegram_service = TelegramService(settings)
 
         # Initialize Lottery Service
