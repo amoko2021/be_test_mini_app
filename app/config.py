@@ -5,6 +5,7 @@ Loads from environment variables with type validation.
 
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
+import os
 
 
 class Settings(BaseSettings):
@@ -17,12 +18,12 @@ class Settings(BaseSettings):
     )
 
     # Required settings
-    bot_token: str
-    database_url: str
+    bot_token: str = os.getenv("BOT_TOKEN", "")
+    database_url: str = os.getenv("DATABASE_URL", "")
 
     # Optional settings with defaults
     sub_channel_id: int = -1001783558982
-    channel_id: int = -1001783558982
+    channel_id: int = -1001726641077
     app_secure_hash: str = "7kvhJ8lE03UyvH9vvXiG2k90em4UcPrB"
 
     # Server settings

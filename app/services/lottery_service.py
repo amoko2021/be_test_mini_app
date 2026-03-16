@@ -140,6 +140,9 @@ class LotteryService:
             await self._notify_loss(user_id, api_time)
 
         # 5. Send summary to sub-channel
+        print(
+            f"self.telegram: {self.telegram}, self.settings.channel_id: {self.settings.channel_id}"
+        )
         if self.telegram and self.settings.channel_id:
             summary_msg = (
                 f"📊 <b>Tổng kết XSMB ngày ({api_time})</b>\n\n"
@@ -158,6 +161,10 @@ class LotteryService:
                 )
             except Exception as e:
                 print(f"Failed to send daily summary: {e}")
+        else:
+            print(
+                "Telegram service or channel ID not configured, skipping summary message."
+            )
 
     async def _award_user(self, user_id: int, amount: float, date_str: str):
         # Add balance
