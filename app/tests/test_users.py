@@ -43,6 +43,7 @@ class TestUserService:
         """Test getting user info successfully."""
         mock_user_repo.get_by_id = AsyncMock(
             return_value={
+                "id": 1,
                 "user_id": 123456789,
                 "balance": 10000.0,
                 "wallet": "TEST - 123 - BANK",
@@ -68,6 +69,7 @@ class TestUserService:
         """Test getting user info when user doesn't exist (should create)."""
         # First call returns None, second call returns new user
         new_user = {
+            "id": 1,
             "user_id": 999,
             "balance": 0,
             "wallet": "",
@@ -93,6 +95,7 @@ class TestUserService:
         """Test getting bank account info."""
         mock_user_repo.get_by_id = AsyncMock(
             return_value={
+                "id": 1,
                 "user_id": 123456789,
                 "balance": 10000.0,
                 "wallet": "NGUYEN VAN A - 1234567890 - VIETCOMBANK",
@@ -117,6 +120,7 @@ class TestUserService:
         """Test getting bank account when wallet is empty."""
         mock_user_repo.get_by_id = AsyncMock(
             return_value={
+                "id": 1,
                 "user_id": 123456789,
                 "balance": 0,
                 "wallet": "",
@@ -159,6 +163,7 @@ class TestUserService:
         mock_user_repo.add_balance = AsyncMock()
         mock_user_repo.get_by_id = AsyncMock(
             return_value={
+                "id": 1,
                 "user_id": 123456789,
                 "balance": 15000.0,
                 "wallet": "",
@@ -202,6 +207,7 @@ class TestUserService:
         """Test updating user language successfully."""
         mock_user_repo.get_by_id = AsyncMock(
             return_value={
+                "id": 1,
                 "user_id": 123456789,
                 "balance": 10000.0,
                 "wallet": "",
@@ -241,6 +247,7 @@ class TestUserService:
         mock_user_repo.add_ticket = AsyncMock()
         mock_user_repo.get_by_id = AsyncMock(
             return_value={
+                "id": 1,
                 "user_id": 123456789,
                 "balance": 10000.0,
                 "wallet": "",
@@ -266,6 +273,7 @@ class TestUserService:
         mock_user_repo.set_ticket = AsyncMock()
         mock_user_repo.get_by_id = AsyncMock(
             return_value={
+                "id": 1,
                 "user_id": 123456789,
                 "balance": 10000.0,
                 "wallet": "",

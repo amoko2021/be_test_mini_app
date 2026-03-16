@@ -51,6 +51,20 @@ class Database:
                 );
             """)
 
+            # Ensure id column exists for existing tables
+            await conn.execute("""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='id') THEN
+                        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_pkey;
+                        ALTER TABLE users ADD COLUMN id SERIAL PRIMARY KEY;
+                        IF NOT EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE table_name='users' AND constraint_type='UNIQUE' AND constraint_name='users_user_id_key') THEN
+                            ALTER TABLE users ADD CONSTRAINT users_user_id_key UNIQUE (user_id);
+                        END IF;
+                    END IF;
+                END $$;
+            """)
+
             # Invites table
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS invites (

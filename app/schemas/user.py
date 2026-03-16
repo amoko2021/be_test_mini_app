@@ -45,7 +45,7 @@ class TicketUpdate(BaseModel):
 class UserInfo(BaseModel):
     """User information response."""
 
-    id: int = Field(..., description="Internal user ID")
+    id: Optional[int] = Field(None, description="Internal user ID")
     user_id: int = Field(..., description="Telegram user ID")
     balance: float = Field(default=0, description="Current balance")
     wallet: Optional[str] = Field(default="", description="Wallet/bank info string")
