@@ -56,8 +56,14 @@ class Database:
                 DO $$
                 BEGIN
                     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='id') THEN
-                        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_pkey;
+                        -- Drop the old primary key constraint. 
+                        -- If other tables have foreign keys pointing to user_id, we use CASCADE.
+                        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_pkey CASCADE;
+                        
+                        -- Add the new SERIAL id column
                         ALTER TABLE users ADD COLUMN id SERIAL PRIMARY KEY;
+                        
+                        -- Re-add the UNIQUE constraint on user_id so it can still be used as a target for foreign keys
                         IF NOT EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE table_name='users' AND constraint_type='UNIQUE' AND constraint_name='users_user_id_key') THEN
                             ALTER TABLE users ADD CONSTRAINT users_user_id_key UNIQUE (user_id);
                         END IF;
