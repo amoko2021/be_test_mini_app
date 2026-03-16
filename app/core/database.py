@@ -41,7 +41,8 @@ class Database:
             # Users table
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS users (
-                    user_id BIGINT PRIMARY KEY,
+                    id SERIAL PRIMARY KEY,
+                    user_id BIGINT UNIQUE,
                     balance FLOAT DEFAULT 0,
                     wallet TEXT DEFAULT '',
                     language TEXT DEFAULT 'vi',

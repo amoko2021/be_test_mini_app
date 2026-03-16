@@ -13,13 +13,14 @@ class UserRepository(BaseRepository):
         """Get user by ID."""
         row = await self.fetch_one(
             """
-            SELECT user_id, balance, wallet, join_at, language, ticket
+            SELECT id, user_id, balance, wallet, join_at, language, ticket
             FROM users WHERE user_id = $1
             """,
             user_id,
         )
         if row:
             return {
+                "id": row["id"],
                 "user_id": row["user_id"],
                 "balance": row["balance"],
                 "wallet": row["wallet"],
