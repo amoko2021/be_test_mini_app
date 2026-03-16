@@ -157,8 +157,9 @@ class TestLotteryService:
         # 1. User 1 win notification
         # 2. User 2 win notification
         # 3. Admin notification for User 2 (amount > 10000)
-        # 4. Summary notification
-        assert mock_telegram_service.send_message.call_count == 4
+        # 4. User 3 loss notification (newly added)
+        # 5. Summary notification
+        assert mock_telegram_service.send_message.call_count == 5
 
         calls = mock_telegram_service.send_message.call_args_list
         summary_call = calls[-1]
@@ -169,3 +170,8 @@ class TestLotteryService:
         assert "Vé:" in summary_call.kwargs["text"]
         assert "1" in summary_call.kwargs["text"]  # User 1 is a free winner
         assert "2" in summary_call.kwargs["text"]  # User 2 is a ticket winner
+
+        # Check loss notification for User 3
+        loss_call = calls[3]
+        assert loss_call.args[0] == 3
+        assert "Rất tiếc" in loss_call.args[1] or "Unfortunately" in loss_call.args[1]
