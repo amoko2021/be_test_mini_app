@@ -44,6 +44,7 @@ class Database:
                     id SERIAL PRIMARY KEY,
                     user_id BIGINT UNIQUE,
                     balance FLOAT DEFAULT 0,
+                    coins FLOAT DEFAULT 0,
                     wallet TEXT DEFAULT '',
                     language TEXT DEFAULT 'vi',
                     ticket INTEGER DEFAULT 0,
@@ -67,6 +68,10 @@ class Database:
                         IF NOT EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE table_name='users' AND constraint_type='UNIQUE' AND constraint_name='users_user_id_key') THEN
                             ALTER TABLE users ADD CONSTRAINT users_user_id_key UNIQUE (user_id);
                         END IF;
+                    END IF;
+
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='coins') THEN
+                        ALTER TABLE users ADD COLUMN coins FLOAT DEFAULT 0;
                     END IF;
                 END $$;
             """)

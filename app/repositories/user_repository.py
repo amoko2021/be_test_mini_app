@@ -13,7 +13,7 @@ class UserRepository(BaseRepository):
         """Get user by ID."""
         row = await self.fetch_one(
             """
-            SELECT id, user_id, balance, wallet, join_at, language, ticket
+            SELECT id, user_id, balance, coins, wallet, join_at, language, ticket
             FROM users WHERE user_id = $1
             """,
             user_id,
@@ -23,6 +23,7 @@ class UserRepository(BaseRepository):
                 "id": row["id"],
                 "user_id": row["user_id"],
                 "balance": row["balance"],
+                "coins": row["coins"],
                 "wallet": row["wallet"],
                 "join_date": row["join_at"].strftime("%Y-%m-%d"),
                 "language": row["language"],
@@ -38,17 +39,23 @@ class UserRepository(BaseRepository):
         return result is not None
 
     async def create(
-        self, user_id: int, balance: float = 0, wallet: str = "", ticket: int = 0
+        self,
+        user_id: int,
+        balance: float = 0,
+        coins: float = 0,
+        wallet: str = "",
+        ticket: int = 0,
     ) -> None:
         """Create user if not exists."""
         await self.execute(
             """
-            INSERT INTO users (user_id, balance, wallet, ticket)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO users (user_id, balance, coins, wallet, ticket)
+            VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (user_id) DO NOTHING
             """,
             user_id,
             balance,
+            coins,
             wallet,
             ticket,
         )
@@ -72,6 +79,29 @@ class UserRepository(BaseRepository):
         """Subtract from user balance."""
         await self.execute(
             "UPDATE users SET balance = balance - $1 WHERE user_id = $2",
+            amount,
+            user_id,
+        )
+
+    async def get_coins(self, user_id: int) -> Optional[float]:
+        """Get user coins."""
+        return await self.fetch_value(
+            "SELECT coins FROM users WHERE user_id = $1", user_id
+        )
+
+    async def add_coins(self, user_id: int, amount: float) -> None:
+        """Add to user coins. Creates user if not exists."""
+        await self.create(user_id)
+        await self.execute(
+            "UPDATE users SET coins = coins + $1 WHERE user_id = $2",
+            amount,
+            user_id,
+        )
+
+    async def subtract_coins(self, user_id: int, amount: float) -> None:
+        """Subtract from user coins."""
+        await self.execute(
+            "UPDATE users SET coins = coins - $1 WHERE user_id = $2",
             amount,
             user_id,
         )

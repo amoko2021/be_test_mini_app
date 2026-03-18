@@ -48,6 +48,7 @@ class UserInfo(BaseModel):
     id: Optional[int] = Field(None, description="Internal user ID")
     user_id: int = Field(..., description="Telegram user ID")
     balance: float = Field(default=0, description="Current balance")
+    coins: float = Field(default=0, description="Current coins")
     wallet: Optional[str] = Field(default="", description="Wallet/bank info string")
     join_date: str = Field(..., description="Join date in YYYY-MM-DD format")
     language: str = Field(default="vi", description="User language preference")
@@ -59,6 +60,7 @@ class UserCreate(BaseModel):
 
     user_id: int
     balance: float = 0
+    coins: float = 0
     wallet: str = ""
     ticket: int = 0
 

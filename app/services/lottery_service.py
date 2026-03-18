@@ -80,6 +80,7 @@ class LotteryService:
 
         # Group by user
         user_rewards: Dict[int, float] = {}
+        user_coin_rewards: Dict[int, float] = {}
         all_users = set()
         total_joins = len(predictions)
         total_free_reward = 0.0
@@ -120,21 +121,30 @@ class LotteryService:
                     reward = count * 10000
 
             if reward > 0:
-                user_rewards[user_id] = user_rewards.get(user_id, 0) + reward
                 if using_ticket:
+                    user_rewards[user_id] = user_rewards.get(user_id, 0) + reward
                     total_ticket_reward += reward
                     ticket_winners.add(user_id)
                 else:
+                    user_coin_rewards[user_id] = (
+                        user_coin_rewards.get(user_id, 0) + reward
+                    )
                     total_free_reward += reward
                     free_winners.add(user_id)
 
         # 4. Distribute rewards
+        # 4.1 Distribute balance rewards (tickets)
         for user_id, total_reward in user_rewards.items():
             if total_reward > 0:
-                await self._award_user(user_id, total_reward, api_time)
+                await self._award_user(user_id, total_reward, api_time, is_coin=False)
 
-        # 4.1 Notify non-winners
-        winners = set(user_rewards.keys())
+        # 4.2 Distribute coin rewards (free)
+        for user_id, total_reward in user_coin_rewards.items():
+            if total_reward > 0:
+                await self._award_user(user_id, total_reward, api_time, is_coin=True)
+
+        # 4.3 Notify non-winners
+        winners = set(user_rewards.keys()) | set(user_coin_rewards.keys())
         non_winners = all_users - winners
         for user_id in non_winners:
             await self._notify_loss(user_id, api_time)
@@ -166,9 +176,14 @@ class LotteryService:
                 "Telegram service or channel ID not configured, skipping summary message."
             )
 
-    async def _award_user(self, user_id: int, amount: float, date_str: str):
-        # Add balance
-        await self.user_repo.add_balance(user_id, amount)
+    async def _award_user(
+        self, user_id: int, amount: float, date_str: str, is_coin: bool = False
+    ):
+        # Add balance or coins
+        if is_coin:
+            await self.user_repo.add_coins(user_id, amount)
+        else:
+            await self.user_repo.add_balance(user_id, amount)
 
         # Log transaction
         trans_id = f"XSMB_{date_str}_{user_id}_{uuid.uuid4().hex[:8]}"
@@ -178,7 +193,7 @@ class LotteryService:
             amount=amount,
             amount_usd=0,  # Assuming VND only
             status=1,  # Success
-            trans_type="lottery_reward",
+            trans_type="lottery_reward_coin" if is_coin else "lottery_reward",
         )
 
         # Notify user via Telegram
@@ -186,20 +201,38 @@ class LotteryService:
             # Notify user
             user = await self.user_repo.get_by_id(user_id)
             lang = user.get("language") if user else "vi"
+            currency = "Coins" if is_coin else "VND"
             if lang != "vi":
                 msg = (
                     f"🎉 Congratulations! You won the XSMB lottery on {date_str}.\n"
-                    f"💰 Prize amount: {amount:,.0f} Coins"
+                    f"💰 Prize amount: {amount:,.0f} {currency}"
                 )
             else:
                 msg = (
                     f"🎉 Chúc mừng! Bạn đã trúng thưởng XSMB ngày {date_str}.\n"
-                    f"💰 Số tiền thưởng: {amount:,.0f} Coins"
+                    f"💰 Số tiền thưởng: {amount:,.0f} {currency}"
                 )
             try:
                 await self.telegram.send_message(user_id, msg)
             except Exception as e:
                 print(f"Failed to send telegram message to {user_id}: {e}")
+
+            # Notify sub-channel for large wins
+            if amount > 10000:
+                try:
+                    admin_msg = (
+                        f"🎰 <b>Lottery Win Alert</b>\n"
+                        f"User: {user_id}\n"
+                        f"Amount: {amount:,.0f} {currency}\n"
+                        f"Date: {date_str}\n"
+                        f"Trans ID: {trans_id}"
+                    )
+                    await self.telegram.send_message(
+                        chat_id=self.settings.channel_id,
+                        text=admin_msg,
+                    )
+                except Exception as e:
+                    print(f"Failed to send admin notification: {e}")
 
             # Notify sub-channel for large wins
             # if amount > 10000:
