@@ -178,6 +178,32 @@ class TestUserService:
         assert result["balance"] == 15000.0
         mock_user_repo.add_balance.assert_called_once_with(123456789, 5000.0)
 
+    @pytest.mark.asyncio
+    async def test_update_coins(
+        self,
+        user_service: UserService,
+        mock_user_repo: MagicMock,
+    ):
+        """Test updating user coins."""
+        mock_user_repo.add_coins = AsyncMock()
+        mock_user_repo.get_by_id = AsyncMock(
+            return_value={
+                "id": 1,
+                "user_id": 123456789,
+                "balance": 10000.0,
+                "coins": 5000.0,
+                "wallet": "",
+                "join_date": "2024-01-01",
+                "language": "vi",
+            }
+        )
+
+        result = await user_service.update_coins(123456789, 5000.0)
+
+        assert result["user_id"] == 123456789
+        assert result["coins"] == 5000.0
+        mock_user_repo.add_coins.assert_called_once_with(123456789, 5000.0)
+
     def test_parse_bank_info_valid(self, user_service: UserService):
         """Test parsing valid bank info string."""
         wallet = "NGUYEN VAN A - 1234567890 - VIETCOMBANK"

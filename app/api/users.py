@@ -11,6 +11,7 @@ from app.schemas import (
     BankAccount,
     BankAccountUpdate,
     BalanceUpdate,
+    CoinsUpdate,
     LanguageUpdate,
     TicketUpdate,
     MembershipResponse,
@@ -101,6 +102,21 @@ async def update_balance(
         channel_id=settings.channel_id,
     )
     return APIResponse(ok=True, message="Balance updated successfully", data=data)
+
+
+@router.put("/coins/{user_id}")
+async def update_coins(
+    user_id: int,
+    body: CoinsUpdate,
+    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
+    user_service: UserServiceDep,
+) -> APIResponse:
+    """Update user's coins."""
+    data = await user_service.update_coins(
+        user_id=user_id,
+        amount=body.amount,
+    )
+    return APIResponse(ok=True, message="Coins updated successfully", data=data)
 
 
 @router.put("/language/{user_id}")

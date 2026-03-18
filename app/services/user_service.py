@@ -75,6 +75,19 @@ class UserService:
             "balance": user["balance"] if user else amount,
         }
 
+    async def update_coins(
+        self,
+        user_id: int,
+        amount: float,
+    ) -> dict:
+        """Add to user's coins."""
+        await self.user_repo.add_coins(user_id, amount)
+        user = await self.user_repo.get_by_id(user_id)
+        return {
+            "user_id": user_id,
+            "coins": user["coins"] if user else amount,
+        }
+
     async def update_language(
         self,
         user_id: int,
