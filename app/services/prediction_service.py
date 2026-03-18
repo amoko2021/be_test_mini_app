@@ -386,7 +386,7 @@ class PredictionService:
                     inviter = await self.user_repo.get_by_id(inviter_id)
                     lang = inviter.get("language") if inviter else "vi"
                     if lang != "vi":
-                        msg = f"You have just received <b>1,000 Coins</b> for inviting {user_id} to join the bot and successfully verifying!"
+                        msg = f"You have just received <b>1,000 d</b> for inviting {user_id} to join the bot and successfully verifying!"
                     else:
-                        msg = f"Bạn vừa nhận được <b>1,000 Coins</b> từ việc mời {user_id} tham gia bot và xác thực thành công!"
+                        msg = f"Bạn vừa nhận được <b>1,000 VND</b> từ việc mời {user_id} tham gia bot và xác thực thành công!"
                     await self.telegram.send_message(inviter_id, msg)
