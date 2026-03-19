@@ -2,7 +2,7 @@
 Prediction repository for minigame-related database operations.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import pytz
 from typing import Optional, List
 from app.repositories.base import BaseRepository
@@ -13,11 +13,23 @@ class PredictionRepository(BaseRepository):
     """Repository for prediction/minigame operations."""
 
     def _get_today_window(self):
-        """Get start and end time for today's prediction window (0h-18h VN time)."""
+        """Get start and end time for today's prediction window (19h yesterday - 18h today VN time)."""
         tz = pytz.timezone("Asia/Ho_Chi_Minh")
         now = datetime.now(tz)
-        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        end = now.replace(hour=18, minute=0, second=0, microsecond=0)
+
+        if now.hour >= 19:
+            # We are in the window for TOMORROW's draw
+            start = now.replace(hour=19, minute=0, second=0, microsecond=0)
+            end = (now + timedelta(days=1)).replace(
+                hour=18, minute=0, second=0, microsecond=0
+            )
+        else:
+            # We are in the window for TODAY's draw
+            start = (now - timedelta(days=1)).replace(
+                hour=19, minute=0, second=0, microsecond=0
+            )
+            end = now.replace(hour=18, minute=0, second=0, microsecond=0)
+
         return start, end
 
     async def create_prediction(
@@ -204,9 +216,10 @@ class PredictionRepository(BaseRepository):
         )
         return int(result.split()[1]) if result else 0
 
-    async def get_all_today_predictions_grouped(self) -> List[dict]:
-        """Get all predictions for today grouped by user and category."""
-        start, end = self._get_today_window()
+    async def get_predictions_for_window(
+        self, start: datetime, end: datetime
+    ) -> List[dict]:
+        """Get all predictions for a specific time window."""
         rows = await self.fetch_all(
             """
             SELECT user_id, category, number, using_ticket
@@ -217,6 +230,11 @@ class PredictionRepository(BaseRepository):
             end,
         )
         return [dict(row) for row in rows]
+
+    async def get_all_today_predictions_grouped(self) -> List[dict]:
+        """Get all predictions for today grouped by user and category."""
+        start, end = self._get_today_window()
+        return await self.get_predictions_for_window(start, end)
 
     async def get_today_guess(self, user_id: int) -> Optional[dict]:
         """Legacy: Get today's guess for user."""

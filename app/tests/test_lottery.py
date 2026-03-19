@@ -140,7 +140,7 @@ class TestLotteryService:
             {"user_id": 2, "category": "db_2", "number": "45", "using_ticket": True},
             {"user_id": 3, "category": "db_2", "number": "00", "using_ticket": False},
         ]
-        mock_prediction_repo.get_all_today_predictions_grouped = AsyncMock(
+        mock_prediction_repo.get_predictions_for_window = AsyncMock(
             return_value=predictions
         )
 

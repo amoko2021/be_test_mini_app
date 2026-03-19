@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
 import httpx
 import pytz
@@ -76,7 +76,22 @@ class LotteryService:
         loto_3_results = [p[-3:] for p in all_prizes]
 
         # 3. Get all predictions
-        predictions = await self.prediction_repo.get_all_today_predictions_grouped()
+        # Calculate window based on draw date (19h previous day to 18h draw date)
+        try:
+            # Parse api_time (e.g., "14-1-2026")
+            draw_date = datetime.strptime(api_time, "%d-%m-%Y")
+            # Localize to VN time
+            draw_date = self.tz.localize(draw_date)
+        except Exception:
+            # Fallback to current time if parsing fails
+            draw_date = datetime.now(self.tz)
+
+        start = (draw_date - timedelta(days=1)).replace(
+            hour=19, minute=0, second=0, microsecond=0
+        )
+        end = draw_date.replace(hour=18, minute=0, second=0, microsecond=0)
+
+        predictions = await self.prediction_repo.get_predictions_for_window(start, end)
 
         # Group by user
         user_rewards: Dict[int, float] = {}
