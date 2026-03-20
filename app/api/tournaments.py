@@ -7,8 +7,6 @@ from fastapi import APIRouter, Depends
 
 from app.schemas import APIResponse
 from app.schemas.tournament import (
-    TournamentPredictionRequest,
-    TournamentPredictionResponse,
     CurrentTournamentResponse,
     TournamentHistoryResponse,
 )
@@ -30,24 +28,6 @@ async def get_current_tournament(
     """Get the currently active tournament and user's prediction."""
     result = await tournament_service.get_current_tournament(auth.user_id)
     return APIResponse(ok=True, data=result)
-
-
-@router.post(
-    "/tournaments/predict", response_model=APIResponse[TournamentPredictionResponse]
-)
-async def add_prediction(
-    body: TournamentPredictionRequest,
-    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
-    tournament_service: TournamentServiceDep,
-) -> APIResponse:
-    """Submit a prediction for the current tournament."""
-    result = await tournament_service.add_prediction(
-        user_id=auth.user_id,
-        guess_number=body.guess_number,
-    )
-    return APIResponse(
-        ok=True, message="Prediction submitted successfully", data=result
-    )
 
 
 @router.get(
