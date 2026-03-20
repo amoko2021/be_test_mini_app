@@ -16,7 +16,8 @@ class TournamentRepository(BaseRepository):
         """Get a tournament by its start time."""
         row = await self.fetch_one(
             """
-            SELECT id, start_time, end_time, result, status, created_at, updated_at
+            SELECT id, start_time, end_time, result, status, created_at, updated_at,
+                   result_db_2, result_loto_2, result_db_3, result_loto_3
             FROM tournaments
             WHERE start_time = $1
             """,
@@ -31,6 +32,10 @@ class TournamentRepository(BaseRepository):
                 "status": row["status"],
                 "created_at": row["created_at"],
                 "updated_at": row["updated_at"],
+                "result_db_2": row["result_db_2"],
+                "result_loto_2": row["result_loto_2"],
+                "result_db_3": row["result_db_3"],
+                "result_loto_3": row["result_loto_3"],
             }
         return None
 
@@ -42,7 +47,8 @@ class TournamentRepository(BaseRepository):
             """
             INSERT INTO tournaments (start_time, end_time, status)
             VALUES ($1, $2, 'open')
-            RETURNING id, start_time, end_time, result, status, created_at, updated_at
+            RETURNING id, start_time, end_time, result, status, created_at, updated_at,
+                      result_db_2, result_loto_2, result_db_3, result_loto_3
             """,
             start_time,
             end_time,
@@ -57,17 +63,34 @@ class TournamentRepository(BaseRepository):
             "status": row["status"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+            "result_db_2": row["result_db_2"],
+            "result_loto_2": row["result_loto_2"],
+            "result_db_3": row["result_db_3"],
+            "result_loto_3": row["result_loto_3"],
         }
 
-    async def close_tournament(self, tournament_id: int, result: str) -> None:
-        """Close a tournament and set the result."""
+    async def close_tournament(
+        self,
+        tournament_id: int,
+        result_db_2: str,
+        result_loto_2: str,
+        result_db_3: str,
+        result_loto_3: str,
+    ) -> None:
+        """Close a tournament and set the results for all categories."""
         await self.execute(
             """
             UPDATE tournaments
-            SET status = 'closed', result = $1, updated_at = NOW()
-            WHERE id = $2
+            SET status = 'closed', 
+                result_db_2 = $1, result_loto_2 = $2, 
+                result_db_3 = $3, result_loto_3 = $4,
+                updated_at = NOW()
+            WHERE id = $5
             """,
-            result,
+            result_db_2,
+            result_loto_2,
+            result_db_3,
+            result_loto_3,
             tournament_id,
         )
 
@@ -134,15 +157,18 @@ class TournamentRepository(BaseRepository):
             tournament_id,
         )
 
-    async def get_winners(self, tournament_id: int, result: str) -> List[int]:
-        """Get user IDs of winners for a tournament."""
+    async def get_winners_by_category(
+        self, tournament_id: int, category: str, result: str
+    ) -> List[int]:
+        """Get user IDs of winners for a tournament category."""
         rows = await self.fetch_all(
             """
             SELECT user_id
-            FROM tournament_predictions
-            WHERE tournament_id = $1 AND guess_number = $2
+            FROM predictions
+            WHERE tournament_id = $1 AND category = $2 AND number = $3 AND using_ticket = FALSE
             """,
             tournament_id,
+            category,
             result,
         )
         return [row["user_id"] for row in rows]
@@ -153,9 +179,11 @@ class TournamentRepository(BaseRepository):
         """Get tournament history for a user."""
         rows = await self.fetch_all(
             """
-            SELECT t.id, t.start_time, t.end_time, t.result, t.status, tp.guess_number
+            SELECT t.id, t.start_time, t.end_time, t.status, 
+                   t.result_db_2, t.result_loto_2, t.result_db_3, t.result_loto_3,
+                   p.category, p.number as guess_number
             FROM tournaments t
-            LEFT JOIN tournament_predictions tp ON t.id = tp.tournament_id AND tp.user_id = $1
+            LEFT JOIN predictions p ON t.id = p.tournament_id AND p.user_id = $1 AND p.using_ticket = FALSE
             WHERE t.status = 'closed'
             ORDER BY t.end_time DESC
             LIMIT $2
@@ -168,9 +196,13 @@ class TournamentRepository(BaseRepository):
                 "id": row["id"],
                 "start_time": row["start_time"],
                 "end_time": row["end_time"],
-                "result": row["result"],
                 "status": row["status"],
+                "category": row["category"],
                 "guess_number": row["guess_number"],
+                "result_db_2": row["result_db_2"],
+                "result_loto_2": row["result_loto_2"],
+                "result_db_3": row["result_db_3"],
+                "result_loto_3": row["result_loto_3"],
             }
             for row in rows
         ]

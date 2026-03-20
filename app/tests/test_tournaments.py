@@ -155,7 +155,9 @@ class TestTournamentService:
             ]
         )
         mock_tournament_repo.set_tournament_processing = AsyncMock()
-        mock_tournament_repo.get_winners = AsyncMock(return_value=[123, 456])
+        mock_tournament_repo.get_winners_by_category = AsyncMock(
+            return_value=[123, 456]
+        )
         mock_user_repo.add_coins = AsyncMock()
         mock_tournament_repo.close_tournament = AsyncMock()
         mock_tournament_repo.get_tournament_by_start_time = AsyncMock(
@@ -168,6 +170,10 @@ class TestTournamentService:
                 "result": None,
                 "created_at": now,
                 "updated_at": now,
+                "result_db_2": None,
+                "result_loto_2": None,
+                "result_db_3": None,
+                "result_loto_3": None,
             }
         )
         mock_tournament_repo.get_user_prediction = AsyncMock(return_value=None)
@@ -176,5 +182,6 @@ class TestTournamentService:
         processed_ids = await tournament_service.process_expired_tournaments()
 
         assert processed_ids == [1]
-        assert mock_user_repo.add_coins.call_count == 2
+        # 4 categories * 2 winners each = 8 calls
+        assert mock_user_repo.add_coins.call_count == 8
         mock_tournament_repo.close_tournament.assert_called_once()

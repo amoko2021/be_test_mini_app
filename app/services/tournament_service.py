@@ -108,20 +108,31 @@ class TournamentService:
             tournament_id = tournament["id"]
             await self.tournament_repo.set_tournament_processing(tournament_id)
 
-            # Pick a random winning number (00-99)
-            winning_number = str(random.randint(0, 99)).zfill(2)
+            # Pick random winning numbers for all 4 categories
+            res_db_2 = str(random.randint(0, 99)).zfill(2)
+            res_loto_2 = str(random.randint(0, 99)).zfill(2)
+            res_db_3 = str(random.randint(0, 999)).zfill(3)
+            res_loto_3 = str(random.randint(0, 999)).zfill(3)
 
-            # Get winners
-            winners = await self.tournament_repo.get_winners(
-                tournament_id, winning_number
+            # Reward winners for each category
+            categories = {
+                "db_2": res_db_2,
+                "loto_2": res_loto_2,
+                "db_3": res_db_3,
+                "loto_3": res_loto_3,
+            }
+
+            for category, result in categories.items():
+                winners = await self.tournament_repo.get_winners_by_category(
+                    tournament_id, category, result
+                )
+                for winner_id in winners:
+                    await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
+
+            # Close tournament with all results
+            await self.tournament_repo.close_tournament(
+                tournament_id, res_db_2, res_loto_2, res_db_3, res_loto_3
             )
-
-            # Reward winners
-            for winner_id in winners:
-                await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
-
-            # Close tournament
-            await self.tournament_repo.close_tournament(tournament_id, winning_number)
             processed_ids.append(tournament_id)
 
         # Ensure a new tournament is created for the current hour
@@ -134,19 +145,27 @@ class TournamentService:
         history = await self.tournament_repo.get_user_history(user_id)
         result = []
         for item in history:
+            category = item.get("category")
+            guess_number = item.get("guess_number")
+
+            res_key = f"result_{category}" if category else None
+            winning_number = item.get(res_key) if res_key else None
+
             is_win = (
-                item["guess_number"] == item["result"]
-                if item["result"] and item["guess_number"]
+                guess_number == winning_number
+                if guess_number and winning_number
                 else False
             )
+
             result.append(
                 {
                     "id": item["id"],
                     "start_time": item["start_time"],
                     "end_time": item["end_time"],
-                    "result": item["result"],
+                    "category": category,
+                    "result": winning_number,
                     "status": item["status"],
-                    "guess_number": item["guess_number"],
+                    "guess_number": guess_number,
                     "is_win": is_win,
                     "reward_coins": self.REWARD_COINS if is_win else 0,
                 }

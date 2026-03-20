@@ -33,24 +33,32 @@ class PredictionRepository(BaseRepository):
         return start, end
 
     async def create_prediction(
-        self, user_id: int, category: str, number: str, using_ticket: bool = False
+        self,
+        user_id: int,
+        category: str,
+        number: str,
+        using_ticket: bool = False,
+        tournament_id: Optional[int] = None,
     ) -> Optional[dict]:
         """Create a new prediction."""
-        # Check if prediction exists for TODAY only
-        if await self.prediction_exists(user_id, category, number, using_ticket):
+        # Check if prediction exists
+        if await self.prediction_exists(
+            user_id, category, number, using_ticket, tournament_id
+        ):
             return None
 
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                INSERT INTO predictions (user_id, category, number, using_ticket, created_at, updated_at)
-                VALUES ($1, $2, $3, $4, NOW(), NOW())
-                RETURNING id, user_id, category, number, using_ticket, created_at, updated_at
+                INSERT INTO predictions (user_id, category, number, using_ticket, tournament_id, created_at, updated_at)
+                VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+                RETURNING id, user_id, category, number, using_ticket, tournament_id, created_at, updated_at
                 """,
                 user_id,
                 category,
                 number,
                 using_ticket,
+                tournament_id,
             )
             if row:
                 return {
@@ -59,6 +67,7 @@ class PredictionRepository(BaseRepository):
                     "category": row["category"],
                     "number": row["number"],
                     "using_ticket": row["using_ticket"],
+                    "tournament_id": row["tournament_id"],
                     "created_at": row["created_at"],
                     "updated_at": row["updated_at"],
                 }
@@ -77,23 +86,37 @@ class PredictionRepository(BaseRepository):
         return result == "DELETE 1"
 
     async def get_predictions_by_category(
-        self, user_id: int, category: str, using_ticket: Optional[bool] = None
+        self,
+        user_id: int,
+        category: str,
+        using_ticket: Optional[bool] = None,
+        tournament_id: Optional[int] = None,
     ) -> List[dict]:
-        """Get all predictions for a user in a specific category for TODAY (0h-18h)."""
-        start, end = self._get_today_window()
-
-        query = """
-            SELECT id, user_id, category, number, using_ticket, created_at, updated_at
-            FROM predictions
-            WHERE user_id = $1 
-            AND category = $2
-            AND created_at >= $3
-            AND created_at <= $4
-        """
-        args = [user_id, category, start, end]
+        """Get all predictions for a user in a specific category."""
+        if tournament_id:
+            query = """
+                SELECT id, user_id, category, number, using_ticket, tournament_id, created_at, updated_at
+                FROM predictions
+                WHERE user_id = $1 
+                AND category = $2
+                AND tournament_id = $3
+            """
+            args = [user_id, category, tournament_id]
+        else:
+            start, end = self._get_today_window()
+            query = """
+                SELECT id, user_id, category, number, using_ticket, tournament_id, created_at, updated_at
+                FROM predictions
+                WHERE user_id = $1 
+                AND category = $2
+                AND created_at >= $3
+                AND created_at <= $4
+                AND tournament_id IS NULL
+            """
+            args = [user_id, category, start, end]
 
         if using_ticket is not None:
-            query += " AND using_ticket = $5"
+            query += f" AND using_ticket = ${len(args) + 1}"
             args.append(using_ticket)
 
         query += " ORDER BY created_at ASC"
@@ -108,6 +131,7 @@ class PredictionRepository(BaseRepository):
                 "category": row["category"],
                 "number": row["number"],
                 "using_ticket": row["using_ticket"],
+                "tournament_id": row["tournament_id"],
                 "created_at": (
                     row["created_at"].astimezone(vn_tz) if row["created_at"] else None
                 ),
@@ -119,23 +143,37 @@ class PredictionRepository(BaseRepository):
         ]
 
     async def get_prediction_count(
-        self, user_id: int, category: str, using_ticket: Optional[bool] = None
+        self,
+        user_id: int,
+        category: str,
+        using_ticket: Optional[bool] = None,
+        tournament_id: Optional[int] = None,
     ) -> int:
-        """Get count of predictions for a user in a category for TODAY (0h-18h)."""
-        start, end = self._get_today_window()
-
-        query = """
-            SELECT COUNT(*)
-            FROM predictions
-            WHERE user_id = $1 
-            AND category = $2
-            AND created_at >= $3
-            AND created_at <= $4
-        """
-        args = [user_id, category, start, end]
+        """Get count of predictions for a user in a category."""
+        if tournament_id:
+            query = """
+                SELECT COUNT(*)
+                FROM predictions
+                WHERE user_id = $1 
+                AND category = $2
+                AND tournament_id = $3
+            """
+            args = [user_id, category, tournament_id]
+        else:
+            start, end = self._get_today_window()
+            query = """
+                SELECT COUNT(*)
+                FROM predictions
+                WHERE user_id = $1 
+                AND category = $2
+                AND created_at >= $3
+                AND created_at <= $4
+                AND tournament_id IS NULL
+            """
+            args = [user_id, category, start, end]
 
         if using_ticket is not None:
-            query += " AND using_ticket = $5"
+            query += f" AND using_ticket = ${len(args) + 1}"
             args.append(using_ticket)
 
         return await self.fetch_value(query, *args)
@@ -159,28 +197,52 @@ class PredictionRepository(BaseRepository):
         return result
 
     async def prediction_exists(
-        self, user_id: int, category: str, number: str, using_ticket: bool = False
+        self,
+        user_id: int,
+        category: str,
+        number: str,
+        using_ticket: bool = False,
+        tournament_id: Optional[int] = None,
     ) -> bool:
-        """Check if a prediction already exists for TODAY."""
-        start, end = self._get_today_window()
-        count = await self.fetch_value(
-            """
-            SELECT COUNT(*)
-            FROM predictions
-            WHERE user_id = $1 
-            AND category = $2 
-            AND number = $3
-            AND using_ticket = $4
-            AND created_at >= $5
-            AND created_at <= $6
-            """,
-            user_id,
-            category,
-            number,
-            using_ticket,
-            start,
-            end,
-        )
+        """Check if a prediction already exists."""
+        if tournament_id:
+            count = await self.fetch_value(
+                """
+                SELECT COUNT(*)
+                FROM predictions
+                WHERE user_id = $1 
+                AND category = $2 
+                AND number = $3
+                AND using_ticket = $4
+                AND tournament_id = $5
+                """,
+                user_id,
+                category,
+                number,
+                using_ticket,
+                tournament_id,
+            )
+        else:
+            start, end = self._get_today_window()
+            count = await self.fetch_value(
+                """
+                SELECT COUNT(*)
+                FROM predictions
+                WHERE user_id = $1 
+                AND category = $2 
+                AND number = $3
+                AND using_ticket = $4
+                AND created_at >= $5
+                AND created_at <= $6
+                AND tournament_id IS NULL
+                """,
+                user_id,
+                category,
+                number,
+                using_ticket,
+                start,
+                end,
+            )
         return count > 0
 
     async def get_last_update_time(

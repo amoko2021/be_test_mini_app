@@ -82,19 +82,22 @@ class PredictionService:
 
     async def add_prediction(self, user_id: int, category: str, number: str) -> dict:
         """
-        Add a new prediction for a user in a category.
-        Validates max count and duplicates.
+        Add a new free prediction (Hourly Tournament).
         """
         try:
             category_enum = PredictionCategory(category)
         except ValueError:
             raise ValidationError(f"Invalid category: {category}")
 
-        # Special handling for tournament
-        if category_enum == PredictionCategory.TOURNAMENT:
-            if not self.tournament:
-                raise ValidationError("Tournament service not available")
-            return await self.tournament.add_prediction(user_id, number)
+        # Get current tournament
+        if not self.tournament:
+            raise ValidationError("Tournament service not available")
+
+        tournament_data = await self.tournament.get_current_tournament(user_id)
+        if tournament_data.get("is_result_phase"):
+            raise ValidationError("Current tournament is closed for predictions")
+
+        tournament_id = tournament_data["id"]
 
         # Validate number format based on category
         if category_enum in [PredictionCategory.DB_2, PredictionCategory.LOTO_2]:
@@ -105,7 +108,7 @@ class PredictionService:
                 raise ValidationError("Number must be 3 digits for this category")
 
         count = await self.prediction_repo.get_prediction_count(
-            user_id, category, using_ticket=False
+            user_id, category, using_ticket=False, tournament_id=tournament_id
         )
         if count >= self.MAX_PREDICTIONS_PER_CATEGORY:
             raise ValidationError(
@@ -113,7 +116,7 @@ class PredictionService:
             )
 
         exists = await self.prediction_repo.prediction_exists(
-            user_id, category, number, using_ticket=False
+            user_id, category, number, using_ticket=False, tournament_id=tournament_id
         )
         if exists:
             raise ConflictError(
@@ -122,7 +125,7 @@ class PredictionService:
             )
 
         result = await self.prediction_repo.create_prediction(
-            user_id, category, number, using_ticket=False
+            user_id, category, number, using_ticket=False, tournament_id=tournament_id
         )
         if not result:
             raise ValidationError("Failed to create prediction")
@@ -140,8 +143,7 @@ class PredictionService:
         self, user_id: int, category: str, number: str
     ) -> dict:
         """
-        Add a new paid prediction (using ticket) for a user in a category.
-        Validates max count, duplicates, and ticket balance.
+        Add a new paid prediction (Daily XSMB).
         """
         try:
             category_enum = PredictionCategory(category)
@@ -157,7 +159,7 @@ class PredictionService:
                 raise ValidationError("Number must be 3 digits for this category")
 
         count = await self.prediction_repo.get_prediction_count(
-            user_id, category, using_ticket=True
+            user_id, category, using_ticket=True, tournament_id=None
         )
         if count >= self.MAX_PREDICTIONS_PER_CATEGORY:
             raise ValidationError(
@@ -165,7 +167,7 @@ class PredictionService:
             )
 
         exists = await self.prediction_repo.prediction_exists(
-            user_id, category, number, using_ticket=True
+            user_id, category, number, using_ticket=True, tournament_id=None
         )
         if exists:
             raise ConflictError(
@@ -183,7 +185,7 @@ class PredictionService:
 
         try:
             result = await self.prediction_repo.create_prediction(
-                user_id, category, number, using_ticket=True
+                user_id, category, number, using_ticket=True, tournament_id=None
             )
             if not result:
                 raise ValidationError("Failed to create prediction")
@@ -211,46 +213,50 @@ class PredictionService:
         """Get all predictions for a user grouped by category."""
         categories_data = []
 
+        # Get current tournament for free predictions
+        tournament_id = None
+        if self.tournament and (using_ticket is False or using_ticket is None):
+            tournament_data = await self.tournament.get_current_tournament(user_id)
+            tournament_id = tournament_data["id"]
+
         for category, info in self.CATEGORY_INFO.items():
             if category == PredictionCategory.TOURNAMENT:
-                if not self.tournament:
-                    continue
-                tournament_data = await self.tournament.get_current_tournament(user_id)
-                numbers = (
-                    [tournament_data["my_prediction"]]
-                    if tournament_data["my_prediction"]
-                    else []
+                continue  # We are integrating tournament into existing categories
+
+            # Fetch predictions
+            # If using_ticket is None, we need to fetch both hourly (free) and daily (ticket)
+            predictions = []
+
+            # Fetch free (hourly) predictions if applicable
+            if using_ticket is False or using_ticket is None:
+                free_preds = await self.prediction_repo.get_predictions_by_category(
+                    user_id, category, using_ticket=False, tournament_id=tournament_id
                 )
-                count = len(numbers)
-                max_count = 1
-                update_time = "--:--"  # Could be improved
-                prediction_ids = (
-                    [0] if numbers else []
-                )  # Tournament doesn't have prediction_id in this context
-            else:
-                predictions = await self.prediction_repo.get_predictions_by_category(
-                    user_id, category, using_ticket
+                predictions.extend(free_preds)
+
+            # Fetch ticket (daily) predictions if applicable
+            if using_ticket is True or using_ticket is None:
+                ticket_preds = await self.prediction_repo.get_predictions_by_category(
+                    user_id, category, using_ticket=True, tournament_id=None
                 )
-                count = len(predictions)
-                max_count = self.MAX_PREDICTIONS_PER_CATEGORY
-                last_update = await self.prediction_repo.get_last_update_time(
-                    user_id, category, using_ticket
-                )
-                update_time = last_update or "--:--"
-                numbers = [p["number"] for p in predictions]
-                prediction_ids = [p["id"] for p in predictions]
+                predictions.extend(ticket_preds)
+
+            count = len(predictions)
+            last_update = await self.prediction_repo.get_last_update_time(
+                user_id, category, using_ticket
+            )
 
             category_data = CategoryPredictions(
                 id=info["id"],
                 title=info["title"],
                 subtitle=info["subtitle"],
                 count=count,
-                max_count=max_count,
+                max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
                 color=info["color"],
                 icon=info["icon"],
-                numbers=numbers,
-                prediction_ids=prediction_ids,
-                update_time=update_time,
+                numbers=[p["number"] for p in predictions],
+                prediction_ids=[p["id"] for p in predictions],
+                update_time=last_update or "--:--",
             )
             categories_data.append(category_data)
 
@@ -260,7 +266,7 @@ class PredictionService:
         self, user_id: int, using_ticket: Optional[bool] = None
     ) -> PredictionCategoriesResponse:
         """Get all predictions for a user grouped by category with win status."""
-        # Fetch XSMB results to check win status
+        # Fetch XSMB results to check win status for ticket predictions
         xsmb_results = {}
         if self.lottery:
             try:
@@ -280,64 +286,75 @@ class PredictionService:
             except Exception:
                 pass  # If fetching fails, continue without win status
 
+        # Get current tournament for free predictions
+        tournament_data = None
+        if self.tournament and (using_ticket is False or using_ticket is None):
+            tournament_data = await self.tournament.get_current_tournament(user_id)
+
         categories_data = []
 
         for category, info in self.CATEGORY_INFO.items():
-            is_win = []
             if category == PredictionCategory.TOURNAMENT:
-                if not self.tournament:
-                    continue
-                tournament_data = await self.tournament.get_current_tournament(user_id)
-                numbers = (
-                    [tournament_data["my_prediction"]]
-                    if tournament_data["my_prediction"]
-                    else []
-                )
-                count = len(numbers)
-                max_count = 1
-                update_time = "--:--"
-                prediction_ids = [0] if numbers else []
+                continue
 
-                if numbers and tournament_data["result"]:
-                    is_win = [numbers[0] == tournament_data["result"]]
-            else:
-                predictions = await self.prediction_repo.get_predictions_by_category(
-                    user_id, category, using_ticket
-                )
-                count = len(predictions)
-                max_count = self.MAX_PREDICTIONS_PER_CATEGORY
-                last_update = await self.prediction_repo.get_last_update_time(
-                    user_id, category, using_ticket
-                )
-                update_time = last_update or "--:--"
-                numbers = [p["number"] for p in predictions]
-                prediction_ids = [p["id"] for p in predictions]
+            # Fetch predictions
+            predictions = []
 
-                if xsmb_results:
-                    for number in numbers:
-                        won = False
+            # Fetch free (hourly) predictions
+            if using_ticket is False or using_ticket is None:
+                free_preds = await self.prediction_repo.get_predictions_by_category(
+                    user_id,
+                    category,
+                    using_ticket=False,
+                    tournament_id=tournament_data["id"] if tournament_data else None,
+                )
+                predictions.extend(free_preds)
+
+            # Fetch ticket (daily) predictions
+            if using_ticket is True or using_ticket is None:
+                ticket_preds = await self.prediction_repo.get_predictions_by_category(
+                    user_id, category, using_ticket=True, tournament_id=None
+                )
+                predictions.extend(ticket_preds)
+
+            # Calculate is_win array
+            is_win = []
+            for p in predictions:
+                won = False
+                if p["using_ticket"]:
+                    # Check against XSMB results
+                    if xsmb_results:
                         if category == PredictionCategory.DB_2:
-                            won = number == xsmb_results.get("db_2")
+                            won = p["number"] == xsmb_results.get("db_2")
                         elif category == PredictionCategory.DB_3:
-                            won = number == xsmb_results.get("db_3")
+                            won = p["number"] == xsmb_results.get("db_3")
                         elif category == PredictionCategory.LOTO_2:
-                            won = number in xsmb_results.get("loto_2", [])
+                            won = p["number"] in xsmb_results.get("loto_2", [])
                         elif category == PredictionCategory.LOTO_3:
-                            won = number in xsmb_results.get("loto_3", [])
-                        is_win.append(won)
+                            won = p["number"] in xsmb_results.get("loto_3", [])
+                else:
+                    # Check against tournament results
+                    if tournament_data and tournament_data.get("status") == "closed":
+                        res_key = f"result_{category}"
+                        won = p["number"] == tournament_data.get(res_key)
+                is_win.append(won)
+
+            last_update = await self.prediction_repo.get_last_update_time(
+                user_id, category, using_ticket
+            )
 
             category_data = CategoryPredictions(
                 id=info["id"],
                 title=info["title"],
                 subtitle=info["subtitle"],
-                count=count,
-                max_count=max_count,
+                count=len(predictions),
+                max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
                 color=info["color"],
                 icon=info["icon"],
-                numbers=numbers,
+                numbers=[p["number"] for p in predictions],
                 is_win=is_win,
-                prediction_ids=prediction_ids,
-                update_time=update_time,
+                prediction_ids=[p["id"] for p in predictions],
+                update_time=last_update or "--:--",
             )
             categories_data.append(category_data)
 
@@ -353,43 +370,44 @@ class PredictionService:
         except ValueError:
             raise ValidationError(f"Invalid category: {category}")
 
-        if category_enum == PredictionCategory.TOURNAMENT:
-            if not self.tournament:
-                raise ValidationError("Tournament service not available")
+        # Get current tournament for free predictions
+        tournament_id = None
+        if self.tournament and (using_ticket is False or using_ticket is None):
             tournament_data = await self.tournament.get_current_tournament(user_id)
-            numbers = (
-                [tournament_data["my_prediction"]]
-                if tournament_data["my_prediction"]
-                else []
+            tournament_id = tournament_data["id"]
+
+        # Fetch predictions
+        predictions = []
+
+        # Fetch free (hourly) predictions
+        if using_ticket is False or using_ticket is None:
+            free_preds = await self.prediction_repo.get_predictions_by_category(
+                user_id, category, using_ticket=False, tournament_id=tournament_id
             )
-            count = len(numbers)
-            max_count = 1
-            update_time = "--:--"
-            prediction_ids = [0] if numbers else []
-        else:
-            predictions = await self.prediction_repo.get_predictions_by_category(
-                user_id, category, using_ticket
+            predictions.extend(free_preds)
+
+        # Fetch ticket (daily) predictions
+        if using_ticket is True or using_ticket is None:
+            ticket_preds = await self.prediction_repo.get_predictions_by_category(
+                user_id, category, using_ticket=True, tournament_id=None
             )
-            count = len(predictions)
-            max_count = self.MAX_PREDICTIONS_PER_CATEGORY
-            last_update = await self.prediction_repo.get_last_update_time(
-                user_id, category, using_ticket
-            )
-            update_time = last_update or "--:--"
-            numbers = [p["number"] for p in predictions]
-            prediction_ids = [p["id"] for p in predictions]
+            predictions.extend(ticket_preds)
+
+        last_update = await self.prediction_repo.get_last_update_time(
+            user_id, category, using_ticket
+        )
 
         return CategoryPredictions(
             id=info["id"],
             title=info["title"],
             subtitle=info["subtitle"],
-            count=count,
-            max_count=max_count,
+            count=len(predictions),
+            max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
             color=info["color"],
             icon=info["icon"],
-            numbers=numbers,
-            prediction_ids=prediction_ids,
-            update_time=update_time,
+            numbers=[p["number"] for p in predictions],
+            prediction_ids=[p["id"] for p in predictions],
+            update_time=last_update or "--:--",
         )
 
     async def clear_category_predictions(self, user_id: int, category: str) -> int:
