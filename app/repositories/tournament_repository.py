@@ -177,11 +177,13 @@ class TournamentRepository(BaseRepository):
         self, current_time: datetime
     ) -> List[Dict[str, Any]]:
         """Get open tournaments that have passed their prediction phase (45 mins)."""
+        # Use a small buffer (1 minute) to ensure we pick up tournaments that just reached 45 mins
         rows = await self.fetch_all(
             """
             SELECT id, start_time, end_time, result, status, created_at, updated_at
             FROM tournaments
-            WHERE status = 'open' AND start_time + interval '45 minutes' <= $1
+            WHERE status = 'open' 
+            AND start_time <= $1 - interval '45 minutes'
             """,
             current_time,
         )

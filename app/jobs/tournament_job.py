@@ -8,7 +8,9 @@ import logging
 from app.repositories.tournament_repository import TournamentRepository
 from app.repositories.user_repository import UserRepository
 from app.services.tournament_service import TournamentService
+from app.services.telegram_service import TelegramService
 from app.core.database import get_pool
+from app.config import get_settings
 
 
 logger = logging.getLogger(__name__)
@@ -22,9 +24,14 @@ async def process_tournaments():
         logger.error("Failed to get database pool for tournament job")
         return
 
+    settings = get_settings()
+    telegram_service = TelegramService(settings)
+
     tournament_repo = TournamentRepository(pool)
     user_repo = UserRepository(pool)
-    tournament_service = TournamentService(tournament_repo, user_repo)
+    tournament_service = TournamentService(
+        tournament_repo, user_repo, telegram_service, settings
+    )
 
     try:
         processed_ids = await tournament_service.process_expired_tournaments()

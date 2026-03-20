@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from app.jobs.xsmb_job import run_lottery_check
-from app.jobs.tournament_job import process_tournaments
+from app.dependencies import TournamentServiceDep
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -19,13 +19,18 @@ async def trigger_xsmb_check(background_tasks: BackgroundTasks):
 
 
 @router.post("/trigger-tournament-process")
-async def trigger_tournament_process(background_tasks: BackgroundTasks):
+async def trigger_tournament_process(
+    tournament_service: TournamentServiceDep,
+):
     """
     Manually trigger the tournament processing job.
-    Runs in the background to avoid blocking the API.
+    Returns the IDs of processed tournaments.
     """
     try:
-        background_tasks.add_task(process_tournaments)
-        return {"message": "Tournament processing job triggered in background"}
+        processed_ids = await tournament_service.process_expired_tournaments()
+        return {
+            "message": "Tournament processing job completed",
+            "processed_ids": processed_ids,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

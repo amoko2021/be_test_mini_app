@@ -84,11 +84,16 @@ class TournamentService:
     async def process_expired_tournaments(self) -> List[int]:
         """Process all tournaments that have passed their prediction phase."""
         now = datetime.now(self.tz)
+        print(f"Processing tournaments at {now}")
         to_process = await self.tournament_repo.get_tournaments_to_process(now)
+        print(f"Found {len(to_process)} tournaments to process")
         processed_ids = []
 
         for tournament in to_process:
             tournament_id = tournament["id"]
+            print(
+                f"Processing tournament {tournament_id} (start: {tournament['start_time']})"
+            )
             await self.tournament_repo.set_tournament_processing(tournament_id)
 
             # Generate full XSMB-like results
