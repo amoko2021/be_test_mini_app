@@ -160,9 +160,11 @@ async def get_log_service(log_repo: LogRepoDep) -> LogService:
 async def get_tournament_service(
     tournament_repo: TournamentRepoDep,
     user_repo: UserRepoDep,
+    settings: SettingsDep,
 ) -> TournamentService:
     """Get TournamentService instance."""
-    return TournamentService(tournament_repo, user_repo)
+    telegram = get_telegram_service(settings)
+    return TournamentService(tournament_repo, user_repo, telegram, settings)
 
 
 async def get_prediction_service(

@@ -115,6 +115,14 @@ class TournamentRepository(BaseRepository):
             tournament_id,
         )
 
+    async def get_participants(self, tournament_id: int) -> List[int]:
+        """Get user IDs of all participants in a tournament (Free)."""
+        rows = await self.fetch_all(
+            "SELECT DISTINCT user_id FROM predictions WHERE tournament_id = $1 AND using_ticket = FALSE",
+            tournament_id,
+        )
+        return [row["user_id"] for row in rows]
+
     async def get_winners_by_category(
         self, tournament_id: int, category: str, result: str
     ) -> List[int]:

@@ -10,6 +10,8 @@ import pytz
 from app.repositories.tournament_repository import TournamentRepository
 from app.repositories.user_repository import UserRepository
 from app.core.exceptions import ValidationError
+from app.services.telegram_service import TelegramService
+from app.config import Settings
 
 
 class TournamentService:
@@ -21,9 +23,13 @@ class TournamentService:
         self,
         tournament_repo: TournamentRepository,
         user_repo: UserRepository,
+        telegram_service: Optional[TelegramService] = None,
+        settings: Optional[Settings] = None,
     ):
         self.tournament_repo = tournament_repo
         self.user_repo = user_repo
+        self.telegram = telegram_service
+        self.settings = settings
         self.tz = pytz.timezone("Asia/Ho_Chi_Minh")
 
     async def get_current_tournament(
@@ -93,28 +99,12 @@ class TournamentService:
             res_db_2 = special_prize[-2:]
             res_db_3 = special_prize[-3:]
 
-            # Flatten all numbers for Loto check
-            all_prizes = []
-            for prize_list in full_result.values():
-                all_prizes.extend(prize_list)
-
-            # For Loto, we just need to know if the user's number is in the list of last digits
-            # But wait, the reward logic for Loto usually depends on the number of matches (nháy)
-            # I'll keep it simple for now: if it matches any of the last digits.
+            # Use G1 for Loto primary results
+            res_loto_2 = full_result["G1"][0][-2:]
+            res_loto_3 = full_result["G1"][0][-3:]
 
             # Reward winners for each category
-            # For DB_2 and DB_3, it's a single winning number
-            # For LOTO_2 and LOTO_3, it can be multiple (but user predicts one)
-
-            # I'll update the reward logic to match LotteryService's "nháy" logic if possible
-            # But for now, I'll just use the last digits.
-
-            # Actually, I'll just pick ONE winning number for Loto categories to keep it consistent with the previous logic,
-            # OR I can check against all 27 numbers.
-
-            # The user said "reward by coins to user", and previously I used a fixed reward.
-            # I'll stick to the fixed reward for now, but check against all 27 numbers for Loto.
-
+            all_winners = set()
             # Winners for DB
             for cat, res in [("db_2", res_db_2), ("db_3", res_db_3)]:
                 winners = await self.tournament_repo.get_winners_by_category(
@@ -122,44 +112,22 @@ class TournamentService:
                 )
                 for winner_id in winners:
                     await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
+                    all_winners.add(winner_id)
 
-            # Winners for Loto (check against all 27 prizes)
-            loto_2_results = [p[-2:] for p in all_prizes]
-            loto_3_results = [p[-3:] for p in all_prizes]
-
-            # This is a bit more complex because I need to fetch all predictions for the tournament
-            # and check each one.
-
-            # I'll add a method to TournamentRepository to get all predictions for a tournament
-            # Or just use the existing get_winners_by_category but call it for each possible winning number?
-            # No, that's inefficient.
-
-            # I'll just use a simple approach for now:
-            # For Loto, I'll just pick the last 2/3 digits of G1 as the "official" winning number for the tournament
-            # to keep the `get_winners_by_category` logic working.
-            # OR I can update the logic to check all 27.
-
-            # Let's update the logic to check all 27.
-            # I'll need a new method in TournamentRepository.
-
-            res_loto_2 = loto_2_results[0]  # Default for display
-            res_loto_3 = loto_3_results[0]  # Default for display
-
-            # Actually, I'll just use the first number of each category as the "primary" result for the column,
-            # but check against all for rewards.
-
-            # Wait, I'll just use the last 2 digits of G1 for loto_2 and last 3 digits of G1 for loto_3.
-            res_loto_2 = full_result["G1"][0][-2:]
-            res_loto_3 = full_result["G1"][0][-3:]
-
-            # Reward winners for Loto (simplified: match any of the 27)
-            # Actually, I'll just use the primary results for now to keep it simple and consistent with the UI.
+            # Winners for Loto
             for cat, res in [("loto_2", res_loto_2), ("loto_3", res_loto_3)]:
                 winners = await self.tournament_repo.get_winners_by_category(
                     tournament_id, cat, res
                 )
                 for winner_id in winners:
                     await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
+                    all_winners.add(winner_id)
+
+            # Notify all participants
+            participants = await self.tournament_repo.get_participants(tournament_id)
+            for user_id in participants:
+                is_win = user_id in all_winners
+                await self._notify_result(user_id, is_win, full_result)
 
             # Close tournament with all results
             await self.tournament_repo.close_tournament(
@@ -171,6 +139,55 @@ class TournamentService:
         await self.get_current_tournament()
 
         return processed_ids
+
+    async def _notify_result(
+        self, user_id: int, is_win: bool, full_result: Dict[str, Any]
+    ) -> None:
+        """Notify user of tournament result via Telegram."""
+        if not self.telegram:
+            return
+
+        try:
+            user = await self.user_repo.get_by_id(user_id)
+            lang = user.get("language") if user else "vi"
+
+            special_prize = full_result["ĐB"][0]
+
+            if is_win:
+                if lang != "vi":
+                    msg = (
+                        f"🎉 <b>Tournament Win!</b>\n\n"
+                        f"Congratulations! You won the hourly tournament.\n"
+                        f"💰 Reward: {self.REWARD_COINS:,.0f} Coins\n"
+                        f"🏆 Special Prize: {special_prize}"
+                    )
+                else:
+                    msg = (
+                        f"🎉 <b>Trúng Thưởng Giải Đấu!</b>\n\n"
+                        f"Chúc mừng! Bạn đã trúng thưởng giải đấu hàng giờ.\n"
+                        f"💰 Phần thưởng: {self.REWARD_COINS:,.0f} Coins\n"
+                        f"🏆 Giải Đặc Biệt: {special_prize}"
+                    )
+            else:
+                if lang != "vi":
+                    msg = (
+                        f"🕒 <b>Tournament Results</b>\n\n"
+                        f"The hourly tournament has ended.\n"
+                        f"🏆 Special Prize: {special_prize}\n"
+                        f"Better luck next time!"
+                    )
+                else:
+                    msg = (
+                        f"🕒 <b>Kết Quả Giải Đấu</b>\n\n"
+                        f"Giải đấu hàng giờ đã kết thúc.\n"
+                        f"🏆 Giải Đặc Biệt: {special_prize}\n"
+                        f"Chúc bạn may mắn lần sau!"
+                    )
+
+            await self.telegram.send_message(chat_id=user_id, text=msg)
+        except Exception as e:
+            # Log error but don't stop processing
+            print(f"Failed to send tournament notification to {user_id}: {e}")
 
     async def get_user_history(self, user_id: int) -> List[Dict[str, Any]]:
         """Get tournament history for a user."""
