@@ -4,7 +4,7 @@ Prediction repository for minigame-related database operations.
 
 from datetime import datetime, timedelta
 import pytz
-from typing import Optional, List
+from typing import Optional, List, Dict
 from app.repositories.base import BaseRepository
 from app.schemas.prediction import PredictionCategory
 
@@ -394,18 +394,36 @@ class PredictionRepository(BaseRepository):
             """
         )
 
-    async def get_total_predictions_count(self) -> int:
-        """Get total count of predictions in the new system for TODAY (0h-18h)."""
+    async def get_total_predictions_counts(self) -> Dict[str, int]:
+        """Get total number of predictions today, separated by type."""
         start, end = self._get_today_window()
-        return await self.fetch_value(
+
+        # Total ticket predictions (daily)
+        ticket_count = await self.fetch_value(
             """
-            SELECT COUNT(*)
-            FROM predictions
-            WHERE created_at >= $1 AND created_at <= $2
+            SELECT COUNT(*) FROM predictions 
+            WHERE using_ticket = TRUE 
+            AND created_at >= $1 AND created_at <= $2
             """,
             start,
             end,
         )
+
+        # Total free predictions (current hourly tournament)
+        # We'll just count all free predictions created in the last hour or linked to an open tournament
+        free_count = await self.fetch_value(
+            """
+            SELECT COUNT(*) FROM predictions 
+            WHERE using_ticket = FALSE 
+            AND tournament_id IN (SELECT id FROM tournaments WHERE status = 'open')
+            """
+        )
+
+        return {
+            "total": (ticket_count or 0) + (free_count or 0),
+            "total_free": free_count or 0,
+            "total_ticket": ticket_count or 0,
+        }
 
     async def mark_user_active(self, user_id: int) -> None:
         """Mark user as active today."""

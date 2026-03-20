@@ -89,9 +89,9 @@ async def get_prediction_today(
 async def get_total_predictions(
     prediction_service: PredictionServiceDep,
 ) -> APIResponse:
-    """Get total number of predictions today."""
-    total = await prediction_service.get_total_predictions_today()
-    return APIResponse(ok=True, data={"total": total})
+    """Get total number of predictions today, separated by type."""
+    counts = await prediction_service.get_total_predictions_today()
+    return APIResponse(ok=True, data=counts)
 
 
 @router.get("/my-predictions", response_model=APIResponse[PredictionCategoriesResponse])

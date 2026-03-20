@@ -131,3 +131,5 @@ class TotalPredictionsResponse(BaseModel):
     """Response for total predictions today."""
 
     total: int = Field(..., description="Total number of predictions today")
+    total_free: int = Field(0, description="Total free (tournament) predictions")
+    total_ticket: int = Field(0, description="Total ticket predictions")

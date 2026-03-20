@@ -64,7 +64,7 @@ class TestPredictionService:
     ):
         """Test successful prediction addition (Free)."""
         mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False}
+            return_value={"id": 1, "is_result_phase": False, "status": "open"}
         )
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
@@ -158,7 +158,7 @@ class TestPredictionService:
     ):
         """Test adding prediction when max limit reached."""
         mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False}
+            return_value={"id": 1, "is_result_phase": False, "status": "open"}
         )
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=10)
 
@@ -180,7 +180,7 @@ class TestPredictionService:
     ):
         """Test adding prediction with invalid number format for category."""
         mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False}
+            return_value={"id": 1, "is_result_phase": False, "status": "open"}
         )
         # Test 2-digit category with 3-digit number
         with pytest.raises(ValidationError) as exc_info:
@@ -209,7 +209,7 @@ class TestPredictionService:
     ):
         """Test adding duplicate prediction."""
         mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False}
+            return_value={"id": 1, "is_result_phase": False, "status": "open"}
         )
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=True)
@@ -468,7 +468,7 @@ class TestPredictionService:
     ):
         """Test that invite rewards are processed on first prediction."""
         mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False}
+            return_value={"id": 1, "is_result_phase": False, "status": "open"}
         )
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
@@ -508,12 +508,16 @@ class TestPredictionService:
         mock_prediction_repo: MagicMock,
     ):
         """Test getting total predictions today."""
-        mock_prediction_repo.get_total_predictions_count = AsyncMock(return_value=150)
+        mock_prediction_repo.get_total_predictions_counts = AsyncMock(
+            return_value={"total": 150, "total_free": 100, "total_ticket": 50}
+        )
 
         result = await prediction_service.get_total_predictions_today()
 
-        assert result == 150
-        mock_prediction_repo.get_total_predictions_count.assert_called_once()
+        assert result["total"] == 150
+        assert result["total_free"] == 100
+        assert result["total_ticket"] == 50
+        mock_prediction_repo.get_total_predictions_counts.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_get_total_predictions_api_success(self):
@@ -524,7 +528,9 @@ class TestPredictionService:
 
         app = get_app()
         mock_service = MagicMock(spec=PredictionService)
-        mock_service.get_total_predictions_today = AsyncMock(return_value=150)
+        mock_service.get_total_predictions_today = AsyncMock(
+            return_value={"total": 150, "total_free": 100, "total_ticket": 50}
+        )
 
         app.dependency_overrides[get_prediction_service] = lambda: mock_service
 
@@ -537,5 +543,7 @@ class TestPredictionService:
         data = response.json()
         assert data["ok"] is True
         assert data["data"]["total"] == 150
+        assert data["data"]["total_free"] == 100
+        assert data["data"]["total_ticket"] == 50
 
         app.dependency_overrides.clear()
