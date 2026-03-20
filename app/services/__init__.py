@@ -8,6 +8,7 @@ from app.services.telegram_service import TelegramService
 from app.services.postback_service import PostbackService
 from app.services.log_service import LogService
 from app.services.lottery_service import LotteryService
+from app.services.tournament_service import TournamentService
 
 __all__ = [
     "AuthService",
@@ -19,4 +20,5 @@ __all__ = [
     "PostbackService",
     "LogService",
     "LotteryService",
+    "TournamentService",
 ]

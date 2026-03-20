@@ -16,6 +16,7 @@ from app.repositories import (
     InviteRepository,
     TransactionRepository,
     LogRepository,
+    TournamentRepository,
 )
 from app.services import (
     AuthService,
@@ -27,6 +28,7 @@ from app.services import (
     PostbackService,
     LogService,
     LotteryService,
+    TournamentService,
 )
 
 
@@ -78,6 +80,11 @@ async def get_log_repository(pool: PoolDep) -> LogRepository:
     return LogRepository(pool)
 
 
+async def get_tournament_repository(pool: PoolDep) -> TournamentRepository:
+    """Get TournamentRepository instance."""
+    return TournamentRepository(pool)
+
+
 UserRepoDep = Annotated[UserRepository, Depends(get_user_repository)]
 WithdrawalRepoDep = Annotated[WithdrawalRepository, Depends(get_withdrawal_repository)]
 PredictionRepoDep = Annotated[PredictionRepository, Depends(get_prediction_repository)]
@@ -86,6 +93,7 @@ TransactionRepoDep = Annotated[
     TransactionRepository, Depends(get_transaction_repository)
 ]
 LogRepoDep = Annotated[LogRepository, Depends(get_log_repository)]
+TournamentRepoDep = Annotated[TournamentRepository, Depends(get_tournament_repository)]
 
 
 # ============== Services ==============
@@ -178,6 +186,14 @@ async def get_log_service(log_repo: LogRepoDep) -> LogService:
     return LogService(log_repo)
 
 
+async def get_tournament_service(
+    tournament_repo: TournamentRepoDep,
+    user_repo: UserRepoDep,
+) -> TournamentService:
+    """Get TournamentService instance."""
+    return TournamentService(tournament_repo, user_repo)
+
+
 # Service type aliases
 TelegramServiceDep = Annotated[TelegramService, Depends(get_telegram_service_dep)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
@@ -188,3 +204,4 @@ InviteServiceDep = Annotated[InviteService, Depends(get_invite_service)]
 PostbackServiceDep = Annotated[PostbackService, Depends(get_postback_service)]
 LogServiceDep = Annotated[LogService, Depends(get_log_service)]
 LotteryServiceDep = Annotated[LotteryService, Depends(get_lottery_service)]
+TournamentServiceDep = Annotated[TournamentService, Depends(get_tournament_service)]

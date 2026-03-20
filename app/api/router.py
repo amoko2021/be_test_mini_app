@@ -4,7 +4,17 @@ Main API router that aggregates all route modules.
 
 from fastapi import APIRouter
 
-from app.api import auth, users, withdrawals, predictions, invites, postback, logs, jobs
+from app.api import (
+    auth,
+    users,
+    withdrawals,
+    predictions,
+    invites,
+    postback,
+    logs,
+    jobs,
+    tournaments,
+)
 
 api_router = APIRouter()
 
@@ -17,3 +27,4 @@ api_router.include_router(invites.router)
 api_router.include_router(postback.router)
 api_router.include_router(logs.router)
 api_router.include_router(jobs.router)
+api_router.include_router(tournaments.router)
