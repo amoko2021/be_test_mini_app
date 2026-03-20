@@ -44,14 +44,6 @@ class TournamentService:
                 start_time, end_time
             )
 
-        my_prediction = None
-        if user_id:
-            prediction = await self.tournament_repo.get_user_prediction(
-                tournament["id"], user_id
-            )
-            if prediction:
-                my_prediction = prediction["guess_number"]
-
         total_predictions = await self.tournament_repo.get_total_predictions(
             tournament["id"]
         )
@@ -59,17 +51,16 @@ class TournamentService:
         # Check if we are in the "show result" phase (last 15 minutes)
         is_result_phase = now.minute >= 45
 
-        # If it's the result phase but the tournament is still open,
-        # it means the job hasn't run yet or we're just about to.
-        # We'll return the status as is, but the API can use this info.
-
         return {
             "id": tournament["id"],
             "start_time": tournament["start_time"],
             "end_time": tournament["end_time"],
             "status": tournament["status"],
             "result": tournament["result"],
-            "my_prediction": my_prediction,
+            "result_db_2": tournament.get("result_db_2"),
+            "result_loto_2": tournament.get("result_loto_2"),
+            "result_db_3": tournament.get("result_db_3"),
+            "result_loto_3": tournament.get("result_loto_3"),
             "total_predictions": total_predictions,
             "is_result_phase": is_result_phase,
             "minutes_remaining": 45 - now.minute if now.minute < 45 else 0,

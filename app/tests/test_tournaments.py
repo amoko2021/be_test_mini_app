@@ -54,18 +54,20 @@ class TestTournamentService:
                 "end_time": start_time + timedelta(hours=1),
                 "status": "open",
                 "result": None,
+                "result_db_2": None,
+                "result_loto_2": None,
+                "result_db_3": None,
+                "result_loto_3": None,
                 "created_at": now,
                 "updated_at": now,
             }
         )
-        mock_tournament_repo.get_user_prediction = AsyncMock(return_value=None)
         mock_tournament_repo.get_total_predictions = AsyncMock(return_value=10)
 
         result = await tournament_service.get_current_tournament(user_id=123)
 
         assert result["id"] == 1
         assert result["total_predictions"] == 10
-        assert result["my_prediction"] is None
 
     @pytest.mark.asyncio
     async def test_process_expired_tournaments(

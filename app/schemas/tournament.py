@@ -4,7 +4,8 @@ Tournament schemas for Pydantic models.
 
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from app.schemas.prediction import CategoryPredictions
 
 
 class Tournament(BaseModel):
@@ -27,7 +28,11 @@ class CurrentTournamentResponse(BaseModel):
     end_time: datetime
     status: str
     result: Optional[str] = None
-    my_prediction: Optional[str] = None
+    result_db_2: Optional[str] = None
+    result_loto_2: Optional[str] = None
+    result_db_3: Optional[str] = None
+    result_loto_3: Optional[str] = None
+    my_predictions: List[CategoryPredictions] = Field(default_factory=list)
     total_predictions: int = 0
     is_result_phase: bool = False
     minutes_remaining: int = 0

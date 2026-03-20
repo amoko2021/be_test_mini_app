@@ -11,7 +11,7 @@ from app.schemas.tournament import (
     TournamentHistoryResponse,
 )
 from app.schemas.auth import AuthenticatedUser
-from app.dependencies import TournamentServiceDep
+from app.dependencies import TournamentServiceDep, PredictionServiceDep
 from app.core.security import require_auth
 
 
@@ -24,9 +24,17 @@ router = APIRouter(tags=["tournaments"])
 async def get_current_tournament(
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],
     tournament_service: TournamentServiceDep,
+    prediction_service: PredictionServiceDep,
 ) -> APIResponse:
     """Get the currently active tournament and user's prediction."""
     result = await tournament_service.get_current_tournament(auth.user_id)
+
+    # Get predictions in the format of /my-predictions
+    predictions_data = await prediction_service.get_user_predictions(
+        auth.user_id, using_ticket=False
+    )
+    result["my_predictions"] = predictions_data.categories
+
     return APIResponse(ok=True, data=result)
 
 

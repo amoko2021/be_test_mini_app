@@ -101,30 +101,6 @@ class TournamentRepository(BaseRepository):
             tournament_id,
         )
 
-    async def get_user_prediction(
-        self, tournament_id: int, user_id: int
-    ) -> Optional[Dict[str, Any]]:
-        """Get a user's prediction for a specific tournament (Free)."""
-        row = await self.fetch_one(
-            """
-            SELECT id, tournament_id, user_id, number as guess_number, created_at
-            FROM predictions
-            WHERE tournament_id = $1 AND user_id = $2 AND using_ticket = FALSE
-            LIMIT 1
-            """,
-            tournament_id,
-            user_id,
-        )
-        if row:
-            return {
-                "id": row["id"],
-                "tournament_id": row["tournament_id"],
-                "user_id": row["user_id"],
-                "guess_number": row["guess_number"],
-                "created_at": row["created_at"],
-            }
-        return None
-
     async def get_total_predictions(self, tournament_id: int) -> int:
         """Get total number of predictions for a tournament (Free)."""
         return await self.fetch_value(
