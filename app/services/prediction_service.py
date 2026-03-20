@@ -87,7 +87,10 @@ class PredictionService:
             raise ValidationError("Tournament service not available")
 
         tournament_data = await self.tournament.get_current_tournament(user_id)
-        if tournament_data.get("is_result_phase"):
+        if (
+            tournament_data.get("is_result_phase")
+            or tournament_data.get("status") != "open"
+        ):
             raise ValidationError("Current tournament is closed for predictions")
 
         tournament_id = tournament_data["id"]
