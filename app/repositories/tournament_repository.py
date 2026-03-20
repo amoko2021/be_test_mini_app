@@ -17,7 +17,7 @@ class TournamentRepository(BaseRepository):
         row = await self.fetch_one(
             """
             SELECT id, start_time, end_time, result, status, created_at, updated_at,
-                   result_db_2, result_loto_2, result_db_3, result_loto_3
+                   result_db_2, result_loto_2, result_db_3, result_loto_3, full_result
             FROM tournaments
             WHERE start_time = $1
             """,
@@ -36,6 +36,7 @@ class TournamentRepository(BaseRepository):
                 "result_loto_2": row["result_loto_2"],
                 "result_db_3": row["result_db_3"],
                 "result_loto_3": row["result_loto_3"],
+                "full_result": row["full_result"],
             }
         return None
 
@@ -48,7 +49,7 @@ class TournamentRepository(BaseRepository):
             INSERT INTO tournaments (start_time, end_time, status)
             VALUES ($1, $2, 'open')
             RETURNING id, start_time, end_time, result, status, created_at, updated_at,
-                      result_db_2, result_loto_2, result_db_3, result_loto_3
+                      result_db_2, result_loto_2, result_db_3, result_loto_3, full_result
             """,
             start_time,
             end_time,
@@ -67,6 +68,7 @@ class TournamentRepository(BaseRepository):
             "result_loto_2": row["result_loto_2"],
             "result_db_3": row["result_db_3"],
             "result_loto_3": row["result_loto_3"],
+            "full_result": row["full_result"],
         }
 
     async def close_tournament(
@@ -76,21 +78,26 @@ class TournamentRepository(BaseRepository):
         result_loto_2: str,
         result_db_3: str,
         result_loto_3: str,
+        full_result: Dict[str, Any],
     ) -> None:
         """Close a tournament and set the results for all categories."""
+        import json
+
         await self.execute(
             """
             UPDATE tournaments
             SET status = 'closed', 
                 result_db_2 = $1, result_loto_2 = $2, 
                 result_db_3 = $3, result_loto_3 = $4,
+                full_result = $5,
                 updated_at = NOW()
-            WHERE id = $5
+            WHERE id = $6
             """,
             result_db_2,
             result_loto_2,
             result_db_3,
             result_loto_3,
+            json.dumps(full_result),
             tournament_id,
         )
 
