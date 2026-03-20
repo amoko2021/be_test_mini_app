@@ -4,7 +4,7 @@ Tournament schemas for Pydantic models.
 
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class Tournament(BaseModel):
@@ -17,34 +17,6 @@ class Tournament(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
-
-
-class TournamentPrediction(BaseModel):
-    """Tournament prediction model."""
-
-    id: int
-    tournament_id: int
-    user_id: int
-    guess_number: str
-    created_at: datetime
-
-
-class TournamentPredictionRequest(BaseModel):
-    """Request to submit a prediction."""
-
-    guess_number: str = Field(
-        ..., min_length=1, max_length=10, description="The number you predict"
-    )
-
-
-class TournamentPredictionResponse(BaseModel):
-    """Response after submitting a prediction."""
-
-    id: int
-    tournament_id: int
-    user_id: int
-    guess_number: str
-    created_at: datetime
 
 
 class CurrentTournamentResponse(BaseModel):

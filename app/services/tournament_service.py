@@ -75,29 +75,6 @@ class TournamentService:
             "minutes_remaining": 45 - now.minute if now.minute < 45 else 0,
         }
 
-    async def add_prediction(self, user_id: int, guess_number: str) -> Dict[str, Any]:
-        """Add a user's prediction for the current tournament."""
-        now = datetime.now(self.tz)
-        if now.minute >= 45:
-            raise ValidationError(
-                "Predictions are only allowed during the first 45 minutes of the hour"
-            )
-
-        # Validate guess number (e.g., 0-99)
-        if not guess_number.isdigit() or not (0 <= int(guess_number) <= 99):
-            raise ValidationError("Guess number must be between 00 and 99")
-
-        # Ensure it's 2 digits
-        guess_number = guess_number.zfill(2)
-
-        tournament_data = await self.get_current_tournament()
-        tournament_id = tournament_data["id"]
-
-        result = await self.tournament_repo.add_prediction(
-            tournament_id, user_id, guess_number
-        )
-        return result
-
     async def process_expired_tournaments(self) -> List[int]:
         """Process all tournaments that have passed their prediction phase."""
         now = datetime.now(self.tz)

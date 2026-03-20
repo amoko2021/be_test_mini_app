@@ -101,41 +101,16 @@ class TournamentRepository(BaseRepository):
             tournament_id,
         )
 
-    async def add_prediction(
-        self, tournament_id: int, user_id: int, guess_number: str
-    ) -> Dict[str, Any]:
-        """Add a user's prediction for a tournament."""
-        row = await self.fetch_one(
-            """
-            INSERT INTO tournament_predictions (tournament_id, user_id, guess_number)
-            VALUES ($1, $2, $3)
-            ON CONFLICT (tournament_id, user_id) DO UPDATE
-            SET guess_number = EXCLUDED.guess_number
-            RETURNING id, tournament_id, user_id, guess_number, created_at
-            """,
-            tournament_id,
-            user_id,
-            guess_number,
-        )
-        if not row:
-            raise ValueError("Failed to add prediction")
-        return {
-            "id": row["id"],
-            "tournament_id": row["tournament_id"],
-            "user_id": row["user_id"],
-            "guess_number": row["guess_number"],
-            "created_at": row["created_at"],
-        }
-
     async def get_user_prediction(
         self, tournament_id: int, user_id: int
     ) -> Optional[Dict[str, Any]]:
-        """Get a user's prediction for a specific tournament."""
+        """Get a user's prediction for a specific tournament (Free)."""
         row = await self.fetch_one(
             """
-            SELECT id, tournament_id, user_id, guess_number, created_at
-            FROM tournament_predictions
-            WHERE tournament_id = $1 AND user_id = $2
+            SELECT id, tournament_id, user_id, number as guess_number, created_at
+            FROM predictions
+            WHERE tournament_id = $1 AND user_id = $2 AND using_ticket = FALSE
+            LIMIT 1
             """,
             tournament_id,
             user_id,
@@ -151,9 +126,9 @@ class TournamentRepository(BaseRepository):
         return None
 
     async def get_total_predictions(self, tournament_id: int) -> int:
-        """Get total number of predictions for a tournament."""
+        """Get total number of predictions for a tournament (Free)."""
         return await self.fetch_value(
-            "SELECT COUNT(*) FROM tournament_predictions WHERE tournament_id = $1",
+            "SELECT COUNT(*) FROM predictions WHERE tournament_id = $1 AND using_ticket = FALSE",
             tournament_id,
         )
 

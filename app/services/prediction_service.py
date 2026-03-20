@@ -54,13 +54,6 @@ class PredictionService:
             "color": "indigo",
             "icon": "filter_3",
         },
-        PredictionCategory.TOURNAMENT: {
-            "id": 5,
-            "title": "Giải Đấu 1H",
-            "subtitle": "Dự đoán miễn phí mỗi giờ",
-            "color": "green",
-            "icon": "emoji_events",
-        },
     }
 
     def __init__(
@@ -220,11 +213,9 @@ class PredictionService:
             tournament_id = tournament_data["id"]
 
         for category, info in self.CATEGORY_INFO.items():
-            if category == PredictionCategory.TOURNAMENT:
-                continue  # We are integrating tournament into existing categories
-
             # Fetch predictions
             # If using_ticket is None, we need to fetch both hourly (free) and daily (ticket)
+
             predictions = []
 
             # Fetch free (hourly) predictions if applicable
@@ -294,9 +285,6 @@ class PredictionService:
         categories_data = []
 
         for category, info in self.CATEGORY_INFO.items():
-            if category == PredictionCategory.TOURNAMENT:
-                continue
-
             # Fetch predictions
             predictions = []
 

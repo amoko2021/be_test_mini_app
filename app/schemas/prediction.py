@@ -15,7 +15,6 @@ class PredictionCategory(str, Enum):
     LOTO_2 = "loto_2"
     DB_3 = "db_3"
     LOTO_3 = "loto_3"
-    TOURNAMENT = "tournament"
 
 
 class PredictionRequest(BaseModel):
