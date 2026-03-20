@@ -6,6 +6,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 
 from app.services.prediction_service import PredictionService
+from app.services.tournament_service import TournamentService
 from app.repositories.prediction_repository import PredictionRepository
 from app.repositories.invite_repository import InviteRepository
 from app.repositories.user_repository import UserRepository
@@ -31,11 +32,17 @@ class TestPredictionService:
         return MagicMock(spec=UserRepository)
 
     @pytest.fixture
+    def mock_tournament_service(self) -> MagicMock:
+        """Create mock TournamentService."""
+        return MagicMock(spec=TournamentService)
+
+    @pytest.fixture
     def prediction_service(
         self,
         mock_prediction_repo: MagicMock,
         mock_invite_repo: MagicMock,
         mock_user_repo: MagicMock,
+        mock_tournament_service: MagicMock,
     ) -> PredictionService:
         """Create PredictionService with mocked dependencies."""
         return PredictionService(
@@ -43,6 +50,7 @@ class TestPredictionService:
             mock_invite_repo,
             mock_user_repo,
             telegram_service=None,
+            tournament_service=mock_tournament_service,
         )
 
     @pytest.mark.asyncio
@@ -246,21 +254,36 @@ class TestPredictionService:
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
+        mock_tournament_service: MagicMock,
     ):
         """Test getting user predictions."""
         mock_prediction_repo.get_predictions_by_category = AsyncMock(return_value=[])
         mock_prediction_repo.get_last_update_time = AsyncMock(return_value="10:00")
+        mock_tournament_service.get_current_tournament = AsyncMock(
+            return_value={
+                "id": 1,
+                "start_time": None,
+                "end_time": None,
+                "status": "open",
+                "result": None,
+                "my_prediction": "42",
+                "total_predictions": 1,
+            }
+        )
 
         result = await prediction_service.get_user_predictions(123456789)
 
-        assert len(result.categories) == 4
+        assert len(result.categories) == 5
         assert result.categories[0].title == "Giải ĐB 2 số"
+        assert result.categories[4].title == "Giải Đấu 1H"
+        assert result.categories[4].numbers == ["42"]
 
     @pytest.mark.asyncio
     async def test_get_category_predictions(
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
+        mock_tournament_service: MagicMock,
     ):
         """Test getting predictions for specific category."""
         mock_prediction_repo.get_predictions_by_category = AsyncMock(
@@ -276,12 +299,30 @@ class TestPredictionService:
             ]
         )
         mock_prediction_repo.get_last_update_time = AsyncMock(return_value="10:00")
+        mock_tournament_service.get_current_tournament = AsyncMock(
+            return_value={
+                "id": 1,
+                "start_time": None,
+                "end_time": None,
+                "status": "open",
+                "result": None,
+                "my_prediction": "42",
+                "total_predictions": 1,
+            }
+        )
 
         result = await prediction_service.get_category_predictions(123456789, "db_2")
 
         assert result.title == "Giải ĐB 2 số"
         assert result.count == 1
         assert result.numbers == ["89"]
+
+        # Test tournament category
+        result = await prediction_service.get_category_predictions(
+            123456789, "tournament"
+        )
+        assert result.title == "Giải Đấu 1H"
+        assert result.numbers == ["42"]
 
     @pytest.mark.asyncio
     async def test_get_category_predictions_invalid(

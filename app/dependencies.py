@@ -152,17 +152,36 @@ async def get_lottery_service(
     )
 
 
+async def get_log_service(log_repo: LogRepoDep) -> LogService:
+    """Get LogService instance."""
+    return LogService(log_repo)
+
+
+async def get_tournament_service(
+    tournament_repo: TournamentRepoDep,
+    user_repo: UserRepoDep,
+) -> TournamentService:
+    """Get TournamentService instance."""
+    return TournamentService(tournament_repo, user_repo)
+
+
 async def get_prediction_service(
     prediction_repo: PredictionRepoDep,
     invite_repo: InviteRepoDep,
     user_repo: UserRepoDep,
     settings: SettingsDep,
     lottery_service: LotteryService = Depends(get_lottery_service),
+    tournament_service: TournamentService = Depends(get_tournament_service),
 ) -> PredictionService:
     """Get PredictionService instance."""
     telegram = get_telegram_service(settings)
     return PredictionService(
-        prediction_repo, invite_repo, user_repo, telegram, lottery_service
+        prediction_repo,
+        invite_repo,
+        user_repo,
+        telegram,
+        lottery_service,
+        tournament_service,
     )
 
 
@@ -179,19 +198,6 @@ async def get_postback_service(
     """Get PostbackService instance."""
     telegram = get_telegram_service(settings)
     return PostbackService(settings, transaction_repo, user_repo, telegram)
-
-
-async def get_log_service(log_repo: LogRepoDep) -> LogService:
-    """Get LogService instance."""
-    return LogService(log_repo)
-
-
-async def get_tournament_service(
-    tournament_repo: TournamentRepoDep,
-    user_repo: UserRepoDep,
-) -> TournamentService:
-    """Get TournamentService instance."""
-    return TournamentService(tournament_repo, user_repo)
 
 
 # Service type aliases

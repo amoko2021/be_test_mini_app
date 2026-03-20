@@ -11,6 +11,7 @@ from app.repositories.invite_repository import InviteRepository
 from app.repositories.user_repository import UserRepository
 from app.services.telegram_service import TelegramService
 from app.services.lottery_service import LotteryService
+from app.services.tournament_service import TournamentService
 from app.core.exceptions import ConflictError, ValidationError
 from app.schemas.prediction import (
     PredictionCategory,
@@ -53,6 +54,13 @@ class PredictionService:
             "color": "indigo",
             "icon": "filter_3",
         },
+        PredictionCategory.TOURNAMENT: {
+            "id": 5,
+            "title": "Giải Đấu 1H",
+            "subtitle": "Dự đoán miễn phí mỗi giờ",
+            "color": "green",
+            "icon": "emoji_events",
+        },
     }
 
     def __init__(
@@ -62,12 +70,14 @@ class PredictionService:
         user_repo: UserRepository,
         telegram_service: Optional[TelegramService] = None,
         lottery_service: Optional[LotteryService] = None,
+        tournament_service: Optional[TournamentService] = None,
     ):
         self.prediction_repo = prediction_repo
         self.invite_repo = invite_repo
         self.user_repo = user_repo
         self.telegram = telegram_service
         self.lottery = lottery_service
+        self.tournament = tournament_service
         self.tz = pytz.timezone("Asia/Ho_Chi_Minh")
 
     async def add_prediction(self, user_id: int, category: str, number: str) -> dict:
@@ -79,6 +89,12 @@ class PredictionService:
             category_enum = PredictionCategory(category)
         except ValueError:
             raise ValidationError(f"Invalid category: {category}")
+
+        # Special handling for tournament
+        if category_enum == PredictionCategory.TOURNAMENT:
+            if not self.tournament:
+                raise ValidationError("Tournament service not available")
+            return await self.tournament.add_prediction(user_id, number)
 
         # Validate number format based on category
         if category_enum in [PredictionCategory.DB_2, PredictionCategory.LOTO_2]:
@@ -196,25 +212,45 @@ class PredictionService:
         categories_data = []
 
         for category, info in self.CATEGORY_INFO.items():
-            predictions = await self.prediction_repo.get_predictions_by_category(
-                user_id, category, using_ticket
-            )
-            count = len(predictions)
-            last_update = await self.prediction_repo.get_last_update_time(
-                user_id, category, using_ticket
-            )
+            if category == PredictionCategory.TOURNAMENT:
+                if not self.tournament:
+                    continue
+                tournament_data = await self.tournament.get_current_tournament(user_id)
+                numbers = (
+                    [tournament_data["my_prediction"]]
+                    if tournament_data["my_prediction"]
+                    else []
+                )
+                count = len(numbers)
+                max_count = 1
+                update_time = "--:--"  # Could be improved
+                prediction_ids = (
+                    [0] if numbers else []
+                )  # Tournament doesn't have prediction_id in this context
+            else:
+                predictions = await self.prediction_repo.get_predictions_by_category(
+                    user_id, category, using_ticket
+                )
+                count = len(predictions)
+                max_count = self.MAX_PREDICTIONS_PER_CATEGORY
+                last_update = await self.prediction_repo.get_last_update_time(
+                    user_id, category, using_ticket
+                )
+                update_time = last_update or "--:--"
+                numbers = [p["number"] for p in predictions]
+                prediction_ids = [p["id"] for p in predictions]
 
             category_data = CategoryPredictions(
                 id=info["id"],
                 title=info["title"],
                 subtitle=info["subtitle"],
                 count=count,
-                max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
+                max_count=max_count,
                 color=info["color"],
                 icon=info["icon"],
-                numbers=[p["number"] for p in predictions],
-                prediction_ids=[p["id"] for p in predictions],
-                update_time=last_update or "--:--",
+                numbers=numbers,
+                prediction_ids=prediction_ids,
+                update_time=update_time,
             )
             categories_data.append(category_data)
 
@@ -247,43 +283,61 @@ class PredictionService:
         categories_data = []
 
         for category, info in self.CATEGORY_INFO.items():
-            predictions = await self.prediction_repo.get_predictions_by_category(
-                user_id, category, using_ticket
-            )
-            count = len(predictions)
-            last_update = await self.prediction_repo.get_last_update_time(
-                user_id, category, using_ticket
-            )
-
-            # Calculate is_win array
             is_win = []
-            numbers = [p["number"] for p in predictions]
+            if category == PredictionCategory.TOURNAMENT:
+                if not self.tournament:
+                    continue
+                tournament_data = await self.tournament.get_current_tournament(user_id)
+                numbers = (
+                    [tournament_data["my_prediction"]]
+                    if tournament_data["my_prediction"]
+                    else []
+                )
+                count = len(numbers)
+                max_count = 1
+                update_time = "--:--"
+                prediction_ids = [0] if numbers else []
 
-            if xsmb_results:
-                for number in numbers:
-                    won = False
-                    if category == PredictionCategory.DB_2:
-                        won = number == xsmb_results.get("db_2")
-                    elif category == PredictionCategory.DB_3:
-                        won = number == xsmb_results.get("db_3")
-                    elif category == PredictionCategory.LOTO_2:
-                        won = number in xsmb_results.get("loto_2", [])
-                    elif category == PredictionCategory.LOTO_3:
-                        won = number in xsmb_results.get("loto_3", [])
-                    is_win.append(won)
+                if numbers and tournament_data["result"]:
+                    is_win = [numbers[0] == tournament_data["result"]]
+            else:
+                predictions = await self.prediction_repo.get_predictions_by_category(
+                    user_id, category, using_ticket
+                )
+                count = len(predictions)
+                max_count = self.MAX_PREDICTIONS_PER_CATEGORY
+                last_update = await self.prediction_repo.get_last_update_time(
+                    user_id, category, using_ticket
+                )
+                update_time = last_update or "--:--"
+                numbers = [p["number"] for p in predictions]
+                prediction_ids = [p["id"] for p in predictions]
+
+                if xsmb_results:
+                    for number in numbers:
+                        won = False
+                        if category == PredictionCategory.DB_2:
+                            won = number == xsmb_results.get("db_2")
+                        elif category == PredictionCategory.DB_3:
+                            won = number == xsmb_results.get("db_3")
+                        elif category == PredictionCategory.LOTO_2:
+                            won = number in xsmb_results.get("loto_2", [])
+                        elif category == PredictionCategory.LOTO_3:
+                            won = number in xsmb_results.get("loto_3", [])
+                        is_win.append(won)
 
             category_data = CategoryPredictions(
                 id=info["id"],
                 title=info["title"],
                 subtitle=info["subtitle"],
                 count=count,
-                max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
+                max_count=max_count,
                 color=info["color"],
                 icon=info["icon"],
                 numbers=numbers,
                 is_win=is_win,
-                prediction_ids=[p["id"] for p in predictions],
-                update_time=last_update or "--:--",
+                prediction_ids=prediction_ids,
+                update_time=update_time,
             )
             categories_data.append(category_data)
 
@@ -299,25 +353,43 @@ class PredictionService:
         except ValueError:
             raise ValidationError(f"Invalid category: {category}")
 
-        predictions = await self.prediction_repo.get_predictions_by_category(
-            user_id, category, using_ticket
-        )
-        count = len(predictions)
-        last_update = await self.prediction_repo.get_last_update_time(
-            user_id, category, using_ticket
-        )
+        if category_enum == PredictionCategory.TOURNAMENT:
+            if not self.tournament:
+                raise ValidationError("Tournament service not available")
+            tournament_data = await self.tournament.get_current_tournament(user_id)
+            numbers = (
+                [tournament_data["my_prediction"]]
+                if tournament_data["my_prediction"]
+                else []
+            )
+            count = len(numbers)
+            max_count = 1
+            update_time = "--:--"
+            prediction_ids = [0] if numbers else []
+        else:
+            predictions = await self.prediction_repo.get_predictions_by_category(
+                user_id, category, using_ticket
+            )
+            count = len(predictions)
+            max_count = self.MAX_PREDICTIONS_PER_CATEGORY
+            last_update = await self.prediction_repo.get_last_update_time(
+                user_id, category, using_ticket
+            )
+            update_time = last_update or "--:--"
+            numbers = [p["number"] for p in predictions]
+            prediction_ids = [p["id"] for p in predictions]
 
         return CategoryPredictions(
             id=info["id"],
             title=info["title"],
             subtitle=info["subtitle"],
             count=count,
-            max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
+            max_count=max_count,
             color=info["color"],
             icon=info["icon"],
-            numbers=[p["number"] for p in predictions],
-            prediction_ids=[p["id"] for p in predictions],
-            update_time=last_update or "--:--",
+            numbers=numbers,
+            prediction_ids=prediction_ids,
+            update_time=update_time,
         )
 
     async def clear_category_predictions(self, user_id: int, category: str) -> int:
