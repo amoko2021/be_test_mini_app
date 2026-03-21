@@ -99,12 +99,27 @@ class TournamentRepository(BaseRepository):
             tournament_id,
         )
 
-    async def set_tournament_processing(self, tournament_id: int) -> None:
-        """Set tournament status to processing."""
-        await self.execute(
-            "UPDATE tournaments SET status = 'processing' WHERE id = $1",
-            tournament_id,
-        )
+    async def set_tournament_processing(
+        self,
+        tournament_id: int,
+        full_result: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Set tournament status to processing and optionally save results."""
+        if full_result:
+            await self.execute(
+                """
+                UPDATE tournaments 
+                SET status = 'processing', full_result = $1::jsonb 
+                WHERE id = $2
+                """,
+                full_result,
+                tournament_id,
+            )
+        else:
+            await self.execute(
+                "UPDATE tournaments SET status = 'processing' WHERE id = $1",
+                tournament_id,
+            )
 
     async def get_total_predictions(self, tournament_id: int) -> int:
         """Get total number of predictions for a tournament (Free)."""

@@ -92,13 +92,15 @@ class TournamentService:
         for tournament in to_process:
             tournament_id = tournament["id"]
             try:
+                # Generate full XSMB-like results
+                full_result = self._generate_xsmb_results()
+
                 print(
                     f"Processing tournament {tournament_id} (start: {tournament['start_time']})"
                 )
-                await self.tournament_repo.set_tournament_processing(tournament_id)
-
-                # Generate full XSMB-like results
-                full_result = self._generate_xsmb_results()
+                await self.tournament_repo.set_tournament_processing(
+                    tournament_id, full_result
+                )
 
                 # Extract winning numbers for each category
                 special_prize = full_result["ĐB"][0]
@@ -152,7 +154,7 @@ class TournamentService:
                 print(f"Error processing tournament {tournament_id}: {e}")
                 # Try to reset status to open if it failed during processing
                 try:
-                    await self.execute(
+                    await self.tournament_repo.execute(
                         "UPDATE tournaments SET status = 'open' WHERE id = $1",
                         tournament_id,
                     )
