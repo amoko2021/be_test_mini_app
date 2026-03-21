@@ -2,6 +2,7 @@
 Tournament repository for tournament-related database operations.
 """
 
+import json
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from app.repositories.base import BaseRepository
@@ -95,7 +96,7 @@ class TournamentRepository(BaseRepository):
             result_loto_2,
             result_db_3,
             result_loto_3,
-            full_result,
+            json.dumps(full_result),
             tournament_id,
         )
 
@@ -112,7 +113,7 @@ class TournamentRepository(BaseRepository):
                 SET status = 'processing', full_result = $1::jsonb 
                 WHERE id = $2
                 """,
-                full_result,
+                json.dumps(full_result),
                 tournament_id,
             )
         else:
