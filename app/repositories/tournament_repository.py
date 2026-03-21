@@ -81,15 +81,13 @@ class TournamentRepository(BaseRepository):
         full_result: Dict[str, Any],
     ) -> None:
         """Close a tournament and set the results for all categories."""
-        import json
-
         await self.execute(
             """
             UPDATE tournaments
             SET status = 'closed', 
                 result_db_2 = $1, result_loto_2 = $2, 
                 result_db_3 = $3, result_loto_3 = $4,
-                full_result = $5,
+                full_result = $5::jsonb,
                 updated_at = NOW()
             WHERE id = $6
             """,
@@ -97,7 +95,7 @@ class TournamentRepository(BaseRepository):
             result_loto_2,
             result_db_3,
             result_loto_3,
-            json.dumps(full_result),
+            full_result,
             tournament_id,
         )
 
