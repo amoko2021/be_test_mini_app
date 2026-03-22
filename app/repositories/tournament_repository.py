@@ -11,6 +11,15 @@ from app.repositories.base import BaseRepository
 class TournamentRepository(BaseRepository):
     """Repository for tournament data operations."""
 
+    def _parse_json(self, value: Any) -> Any:
+        """Parse JSON value if it's a string."""
+        if isinstance(value, str):
+            try:
+                return json.loads(value)
+            except json.JSONDecodeError:
+                return value
+        return value
+
     async def get_tournament_by_start_time(
         self, start_time: datetime
     ) -> Optional[Dict[str, Any]]:
@@ -37,7 +46,7 @@ class TournamentRepository(BaseRepository):
                 "result_loto_2": row["result_loto_2"],
                 "result_db_3": row["result_db_3"],
                 "result_loto_3": row["result_loto_3"],
-                "full_result": row["full_result"],
+                "full_result": self._parse_json(row["full_result"]),
             }
         return None
 
@@ -69,7 +78,7 @@ class TournamentRepository(BaseRepository):
             "result_loto_2": row["result_loto_2"],
             "result_db_3": row["result_db_3"],
             "result_loto_3": row["result_loto_3"],
-            "full_result": row["full_result"],
+            "full_result": self._parse_json(row["full_result"]),
         }
 
     async def close_tournament(
