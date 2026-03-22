@@ -92,11 +92,15 @@ class TournamentService:
         for tournament in to_process:
             tournament_id = tournament["id"]
             try:
+                print(f"--- Starting processing for tournament {tournament_id} ---")
                 # Generate full XSMB-like results
                 full_result = self._generate_xsmb_results()
+                print(
+                    f"Generated random results for tournament {tournament_id}: {full_result}"
+                )
 
                 print(
-                    f"Processing tournament {tournament_id} (start: {tournament['start_time']})"
+                    f"Saving results to database and setting status to 'processing' for tournament {tournament_id}"
                 )
                 await self.tournament_repo.set_tournament_processing(
                     tournament_id, full_result
@@ -111,6 +115,12 @@ class TournamentService:
                 res_loto_2 = full_result["G1"][0][-2:]
                 res_loto_3 = full_result["G1"][0][-3:]
 
+                print(f"Winning numbers for tournament {tournament_id}:")
+                print(f"  - DB 2: {res_db_2}")
+                print(f"  - DB 3: {res_db_3}")
+                print(f"  - Loto 2: {res_loto_2}")
+                print(f"  - Loto 3: {res_loto_3}")
+
                 # Reward winners for each category
                 all_winners = set()
                 # Winners for DB
@@ -118,7 +128,13 @@ class TournamentService:
                     winners = await self.tournament_repo.get_winners_by_category(
                         tournament_id, cat, res
                     )
+                    print(
+                        f"Found {len(winners)} winners for category {cat} with result {res}"
+                    )
                     for winner_id in winners:
+                        print(
+                            f"Rewarding user {winner_id} with {self.REWARD_COINS} coins for category {cat}"
+                        )
                         await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
                         all_winners.add(winner_id)
 
@@ -127,7 +143,13 @@ class TournamentService:
                     winners = await self.tournament_repo.get_winners_by_category(
                         tournament_id, cat, res
                     )
+                    print(
+                        f"Found {len(winners)} winners for category {cat} with result {res}"
+                    )
                     for winner_id in winners:
+                        print(
+                            f"Rewarding user {winner_id} with {self.REWARD_COINS} coins for category {cat}"
+                        )
                         await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
                         all_winners.add(winner_id)
 
@@ -135,11 +157,15 @@ class TournamentService:
                 participants = await self.tournament_repo.get_participants(
                     tournament_id
                 )
+                print(
+                    f"Notifying {len(participants)} participants for tournament {tournament_id}"
+                )
                 for user_id in participants:
                     is_win = user_id in all_winners
                     await self._notify_result(user_id, is_win, full_result)
 
                 # Close tournament with all results
+                print(f"Closing tournament {tournament_id} and saving final results")
                 await self.tournament_repo.close_tournament(
                     tournament_id,
                     res_db_2,
