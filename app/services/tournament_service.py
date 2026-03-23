@@ -17,7 +17,12 @@ from app.config import Settings
 class TournamentService:
     """Service for tournament operations."""
 
-    REWARD_COINS = 100.0  # Default reward for winning a tournament
+    REWARDS = {
+        "db_2": 10000.0,
+        "db_3": 100000.0,
+        "loto_2": 3000.0,
+        "loto_3": 30000.0,
+    }
 
     def __init__(
         self,
@@ -146,21 +151,24 @@ class TournamentService:
                 print(f"  - All Loto 3: {loto_3_results}")
 
                 # Reward winners for each category
-                all_winners = set()
+                user_total_rewards = {}
                 # Winners for DB
                 for cat, res in [("db_2", res_db_2), ("db_3", res_db_3)]:
                     winners = await self.tournament_repo.get_winners_by_category(
                         tournament_id, cat, res
                     )
+                    reward_amount = self.REWARDS.get(cat, 0)
                     print(
                         f"Found {len(winners)} winners for category {cat} with result {res}"
                     )
                     for winner_id in winners:
                         print(
-                            f"Rewarding user {winner_id} with {self.REWARD_COINS} coins for category {cat}"
+                            f"Rewarding user {winner_id} with {reward_amount} coins for category {cat}"
                         )
-                        await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
-                        all_winners.add(winner_id)
+                        await self.user_repo.add_coins(winner_id, reward_amount)
+                        user_total_rewards[winner_id] = (
+                            user_total_rewards.get(winner_id, 0) + reward_amount
+                        )
 
                 # Winners for Loto (Check all prizes and support "nháy")
                 for cat, results_list in [
@@ -168,7 +176,7 @@ class TournamentService:
                     ("loto_3", loto_3_results),
                 ]:
                     # Get all participants who made a prediction in this category
-                    participants = await self.tournament_repo.fetch_all(
+                    participants_data = await self.tournament_repo.fetch_all(
                         """
                         SELECT DISTINCT user_id, number
                         FROM predictions
@@ -178,17 +186,20 @@ class TournamentService:
                         cat,
                     )
 
-                    for p in participants:
+                    reward_per_hit = self.REWARDS.get(cat, 0)
+                    for p in participants_data:
                         user_id = p["user_id"]
                         number = p["number"]
                         count = results_list.count(number)
                         if count > 0:
-                            reward = count * self.REWARD_COINS
+                            reward = count * reward_per_hit
                             print(
                                 f"Rewarding user {user_id} with {reward} coins for category {cat} (number {number}, {count} hits)"
                             )
                             await self.user_repo.add_coins(user_id, reward)
-                            all_winners.add(user_id)
+                            user_total_rewards[user_id] = (
+                                user_total_rewards.get(user_id, 0) + reward
+                            )
 
                 # Notify all participants
                 participants = await self.tournament_repo.get_participants(
@@ -198,8 +209,10 @@ class TournamentService:
                     f"Notifying {len(participants)} participants for tournament {tournament_id}"
                 )
                 for user_id in participants:
-                    is_win = user_id in all_winners
-                    await self._notify_result(user_id, is_win, full_result)
+                    total_reward = user_total_rewards.get(user_id, 0)
+                    await self._notify_result(
+                        user_id, total_reward > 0, full_result, total_reward
+                    )
 
                 # Close tournament with all results
                 print(f"Closing tournament {tournament_id} and saving final results")
@@ -230,7 +243,11 @@ class TournamentService:
         return processed_ids
 
     async def _notify_result(
-        self, user_id: int, is_win: bool, full_result: Dict[str, Any]
+        self,
+        user_id: int,
+        is_win: bool,
+        full_result: Dict[str, Any],
+        reward_amount: float = 0,
     ) -> None:
         """Notify user of tournament result via Telegram."""
         if not self.telegram:
@@ -247,14 +264,14 @@ class TournamentService:
                     msg = (
                         f"🎉 <b>Tournament Win!</b>\n\n"
                         f"Congratulations! You won the hourly tournament.\n"
-                        f"💰 Reward: {self.REWARD_COINS:,.0f} Coins\n"
+                        f"💰 Reward: {reward_amount:,.0f} Coins\n"
                         f"🏆 Special Prize: {special_prize}"
                     )
                 else:
                     msg = (
                         f"🎉 <b>Trúng Thưởng Giải Đấu!</b>\n\n"
                         f"Chúc mừng! Bạn đã trúng thưởng giải đấu hàng giờ.\n"
-                        f"💰 Phần thưởng: {self.REWARD_COINS:,.0f} Coins\n"
+                        f"💰 Phần thưởng: {reward_amount:,.0f} Coins\n"
                         f"🏆 Giải Đặc Biệt: {special_prize}"
                     )
             else:
@@ -292,14 +309,15 @@ class TournamentService:
             reward_coins = 0
 
             if category and guess_number and full_result:
+                reward_per_hit = self.REWARDS.get(category, 0)
                 if category == "db_2":
                     winning_number = full_result.get("ĐB", [""])[0][-2:]
                     is_win = guess_number == winning_number
-                    reward_coins = self.REWARD_COINS if is_win else 0
+                    reward_coins = reward_per_hit if is_win else 0
                 elif category == "db_3":
                     winning_number = full_result.get("ĐB", [""])[0][-3:]
                     is_win = guess_number == winning_number
-                    reward_coins = self.REWARD_COINS if is_win else 0
+                    reward_coins = reward_per_hit if is_win else 0
                 elif category == "loto_2":
                     all_prizes = []
                     for prize_list in full_result.values():
@@ -307,7 +325,7 @@ class TournamentService:
                     loto_2_results = [p[-2:] for p in all_prizes]
                     count = loto_2_results.count(guess_number)
                     is_win = count > 0
-                    reward_coins = count * self.REWARD_COINS
+                    reward_coins = count * reward_per_hit
                     winning_number = full_result.get("G1", [""])[0][-2:]
                 elif category == "loto_3":
                     all_prizes = []
@@ -316,7 +334,7 @@ class TournamentService:
                     loto_3_results = [p[-3:] for p in all_prizes]
                     count = loto_3_results.count(guess_number)
                     is_win = count > 0
-                    reward_coins = count * self.REWARD_COINS
+                    reward_coins = count * reward_per_hit
                     winning_number = full_result.get("G1", [""])[0][-3:]
 
             result.append(
