@@ -326,8 +326,30 @@ class PredictionService:
                 else:
                     # Check against tournament results
                     if tournament_data and tournament_data.get("status") == "closed":
-                        res_key = f"result_{category}"
-                        won = p["number"] == tournament_data.get(res_key)
+                        full_result = tournament_data.get("full_result")
+                        if full_result:
+                            if category == PredictionCategory.DB_2:
+                                winning_number = full_result.get("ĐB", [""])[0][-2:]
+                                won = p["number"] == winning_number
+                            elif category == PredictionCategory.DB_3:
+                                winning_number = full_result.get("ĐB", [""])[0][-3:]
+                                won = p["number"] == winning_number
+                            elif category == PredictionCategory.LOTO_2:
+                                all_prizes = []
+                                for prize_list in full_result.values():
+                                    all_prizes.extend(prize_list)
+                                loto_2_results = [pr[-2:] for pr in all_prizes]
+                                won = p["number"] in loto_2_results
+                            elif category == PredictionCategory.LOTO_3:
+                                all_prizes = []
+                                for prize_list in full_result.values():
+                                    all_prizes.extend(prize_list)
+                                loto_3_results = [pr[-3:] for pr in all_prizes]
+                                won = p["number"] in loto_3_results
+                        else:
+                            # Fallback to legacy columns if full_result is missing
+                            res_key = f"result_{category}"
+                            won = p["number"] == tournament_data.get(res_key)
                 is_win.append(won)
 
             last_update = await self.prediction_repo.get_last_update_time(

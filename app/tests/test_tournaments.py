@@ -92,6 +92,35 @@ class TestTournamentService:
         mock_tournament_repo.get_winners_by_category = AsyncMock(
             return_value=[123, 456]
         )
+
+        # Mock fetch_all for Loto participants
+        mock_tournament_repo.fetch_all = AsyncMock(
+            side_effect=[
+                [
+                    {"user_id": 123, "number": "00"},
+                    {"user_id": 456, "number": "00"},
+                ],  # loto_2
+                [
+                    {"user_id": 123, "number": "100"},
+                    {"user_id": 456, "number": "100"},
+                ],  # loto_3
+            ]
+        )
+
+        # Mock _generate_xsmb_results to return a result containing "00" and "100" once
+        tournament_service._generate_xsmb_results = MagicMock(
+            return_value={
+                "ĐB": ["12381"],
+                "G1": ["45651"],
+                "G2": ["11100", "22222"],
+                "G3": ["33333"] * 6,
+                "G4": ["4444"] * 4,
+                "G5": ["5555"] * 6,
+                "G6": ["666"] * 3,
+                "G7": ["77", "11", "22", "33"],
+            }
+        )
+
         mock_user_repo.add_coins = AsyncMock()
         mock_tournament_repo.close_tournament = AsyncMock()
         mock_tournament_repo.get_tournament_by_start_time = AsyncMock(
@@ -112,10 +141,13 @@ class TestTournamentService:
         )
         mock_tournament_repo.get_user_prediction = AsyncMock(return_value=None)
         mock_tournament_repo.get_total_predictions = AsyncMock(return_value=0)
+        mock_tournament_repo.get_participants = AsyncMock(return_value=[])
 
         processed_ids = await tournament_service.process_expired_tournaments()
 
         assert processed_ids == [1]
-        # 4 categories * 2 winners each = 8 calls
+        # DB categories: 2 winners * 2 categories = 4 calls
+        # Loto categories: 2 winners * 2 categories = 4 calls (1 hit each)
+        # Total = 8 calls
         assert mock_user_repo.add_coins.call_count == 8
         mock_tournament_repo.close_tournament.assert_called_once()

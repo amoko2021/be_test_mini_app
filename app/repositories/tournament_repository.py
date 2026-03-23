@@ -170,6 +170,7 @@ class TournamentRepository(BaseRepository):
             """
             SELECT t.id, t.start_time, t.end_time, t.status, 
                    t.result_db_2, t.result_loto_2, t.result_db_3, t.result_loto_3,
+                   t.full_result,
                    p.category, p.number as guess_number
             FROM tournaments t
             LEFT JOIN predictions p ON t.id = p.tournament_id AND p.user_id = $1 AND p.using_ticket = FALSE
@@ -192,6 +193,7 @@ class TournamentRepository(BaseRepository):
                 "result_loto_2": row["result_loto_2"],
                 "result_db_3": row["result_db_3"],
                 "result_loto_3": row["result_loto_3"],
+                "full_result": self._parse_json(row["full_result"]),
             }
             for row in rows
         ]

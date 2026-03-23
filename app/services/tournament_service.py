@@ -111,15 +111,25 @@ class TournamentService:
                 res_db_2 = special_prize[-2:]
                 res_db_3 = special_prize[-3:]
 
-                # Use G1 for Loto primary results
+                # Flatten all prizes for Loto check
+                all_prizes = []
+                for prize_list in full_result.values():
+                    all_prizes.extend(prize_list)
+
+                loto_2_results = [p[-2:] for p in all_prizes]
+                loto_3_results = [p[-3:] for p in all_prizes]
+
+                # Use G1 for Loto primary results (for display/storage)
                 res_loto_2 = full_result["G1"][0][-2:]
                 res_loto_3 = full_result["G1"][0][-3:]
 
                 print(f"Winning numbers for tournament {tournament_id}:")
                 print(f"  - DB 2: {res_db_2}")
                 print(f"  - DB 3: {res_db_3}")
-                print(f"  - Loto 2: {res_loto_2}")
-                print(f"  - Loto 3: {res_loto_3}")
+                print(f"  - Loto 2 (Primary): {res_loto_2}")
+                print(f"  - Loto 3 (Primary): {res_loto_3}")
+                print(f"  - All Loto 2: {loto_2_results}")
+                print(f"  - All Loto 3: {loto_3_results}")
 
                 # Reward winners for each category
                 all_winners = set()
@@ -138,20 +148,33 @@ class TournamentService:
                         await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
                         all_winners.add(winner_id)
 
-                # Winners for Loto
-                for cat, res in [("loto_2", res_loto_2), ("loto_3", res_loto_3)]:
-                    winners = await self.tournament_repo.get_winners_by_category(
-                        tournament_id, cat, res
+                # Winners for Loto (Check all prizes and support "nháy")
+                for cat, results_list in [
+                    ("loto_2", loto_2_results),
+                    ("loto_3", loto_3_results),
+                ]:
+                    # Get all participants who made a prediction in this category
+                    participants = await self.tournament_repo.fetch_all(
+                        """
+                        SELECT DISTINCT user_id, number
+                        FROM predictions
+                        WHERE tournament_id = $1 AND category = $2 AND using_ticket = FALSE
+                        """,
+                        tournament_id,
+                        cat,
                     )
-                    print(
-                        f"Found {len(winners)} winners for category {cat} with result {res}"
-                    )
-                    for winner_id in winners:
-                        print(
-                            f"Rewarding user {winner_id} with {self.REWARD_COINS} coins for category {cat}"
-                        )
-                        await self.user_repo.add_coins(winner_id, self.REWARD_COINS)
-                        all_winners.add(winner_id)
+
+                    for p in participants:
+                        user_id = p["user_id"]
+                        number = p["number"]
+                        count = results_list.count(number)
+                        if count > 0:
+                            reward = count * self.REWARD_COINS
+                            print(
+                                f"Rewarding user {user_id} with {reward} coins for category {cat} (number {number}, {count} hits)"
+                            )
+                            await self.user_repo.add_coins(user_id, reward)
+                            all_winners.add(user_id)
 
                 # Notify all participants
                 participants = await self.tournament_repo.get_participants(
@@ -248,15 +271,39 @@ class TournamentService:
         for item in history:
             category = item.get("category")
             guess_number = item.get("guess_number")
+            full_result = item.get("full_result")
 
-            res_key = f"result_{category}" if category else None
-            winning_number = item.get(res_key) if res_key else None
+            is_win = False
+            winning_number = None
+            reward_coins = 0
 
-            is_win = (
-                guess_number == winning_number
-                if guess_number and winning_number
-                else False
-            )
+            if category and guess_number and full_result:
+                if category == "db_2":
+                    winning_number = full_result.get("ĐB", [""])[0][-2:]
+                    is_win = guess_number == winning_number
+                    reward_coins = self.REWARD_COINS if is_win else 0
+                elif category == "db_3":
+                    winning_number = full_result.get("ĐB", [""])[0][-3:]
+                    is_win = guess_number == winning_number
+                    reward_coins = self.REWARD_COINS if is_win else 0
+                elif category == "loto_2":
+                    all_prizes = []
+                    for prize_list in full_result.values():
+                        all_prizes.extend(prize_list)
+                    loto_2_results = [p[-2:] for p in all_prizes]
+                    count = loto_2_results.count(guess_number)
+                    is_win = count > 0
+                    reward_coins = count * self.REWARD_COINS
+                    winning_number = full_result.get("G1", [""])[0][-2:]
+                elif category == "loto_3":
+                    all_prizes = []
+                    for prize_list in full_result.values():
+                        all_prizes.extend(prize_list)
+                    loto_3_results = [p[-3:] for p in all_prizes]
+                    count = loto_3_results.count(guess_number)
+                    is_win = count > 0
+                    reward_coins = count * self.REWARD_COINS
+                    winning_number = full_result.get("G1", [""])[0][-3:]
 
             result.append(
                 {
@@ -268,7 +315,7 @@ class TournamentService:
                     "status": item["status"],
                     "guess_number": guess_number,
                     "is_win": is_win,
-                    "reward_coins": self.REWARD_COINS if is_win else 0,
+                    "reward_coins": reward_coins,
                 }
             )
         return result
