@@ -211,7 +211,11 @@ class TournamentService:
                 for user_id in participants:
                     total_reward = user_total_rewards.get(user_id, 0)
                     await self._notify_result(
-                        user_id, total_reward > 0, full_result, total_reward
+                        user_id,
+                        total_reward > 0,
+                        full_result,
+                        total_reward,
+                        tournament_id,
                     )
 
                 # Close tournament with all results
@@ -248,6 +252,7 @@ class TournamentService:
         is_win: bool,
         full_result: Dict[str, Any],
         reward_amount: float = 0,
+        tournament_id: Optional[int] = None,
     ) -> None:
         """Notify user of tournament result via Telegram."""
         if not self.telegram:
@@ -262,14 +267,14 @@ class TournamentService:
             if is_win:
                 if lang != "vi":
                     msg = (
-                        f"🎉 <b>Tournament Win!</b>\n\n"
+                        f"🎉 <b>Tournament Win! (ID: {tournament_id})</b>\n\n"
                         f"Congratulations! You won the hourly tournament.\n"
                         f"💰 Reward: {reward_amount:,.0f} Coins\n"
                         f"🏆 Special Prize: {special_prize}"
                     )
                 else:
                     msg = (
-                        f"🎉 <b>Trúng Thưởng Giải Đấu!</b>\n\n"
+                        f"🎉 <b>Trúng Thưởng Giải Đấu! (ID: {tournament_id})</b>\n\n"
                         f"Chúc mừng! Bạn đã trúng thưởng giải đấu hàng giờ.\n"
                         f"💰 Phần thưởng: {reward_amount:,.0f} Coins\n"
                         f"🏆 Giải Đặc Biệt: {special_prize}"
@@ -277,14 +282,14 @@ class TournamentService:
             else:
                 if lang != "vi":
                     msg = (
-                        f"🕒 <b>Tournament Results</b>\n\n"
+                        f"🕒 <b>Tournament Results (ID: {tournament_id})</b>\n\n"
                         f"The hourly tournament has ended.\n"
                         f"🏆 Special Prize: {special_prize}\n"
                         f"Better luck next time!"
                     )
                 else:
                     msg = (
-                        f"🕒 <b>Kết Quả Giải Đấu</b>\n\n"
+                        f"🕒 <b>Kết Quả Giải Đấu (ID: {tournament_id})</b>\n\n"
                         f"Giải đấu hàng giờ đã kết thúc.\n"
                         f"🏆 Giải Đặc Biệt: {special_prize}\n"
                         f"Chúc bạn may mắn lần sau!"
