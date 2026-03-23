@@ -92,19 +92,33 @@ class TournamentService:
         for tournament in to_process:
             tournament_id = tournament["id"]
             try:
-                print(f"--- Starting processing for tournament {tournament_id} ---")
-                # Generate full XSMB-like results
-                full_result = self._generate_xsmb_results()
                 print(
-                    f"Generated random results for tournament {tournament_id}: {full_result}"
+                    f"--- Starting processing for tournament {tournament_id} (status: {tournament.get('status')}) ---"
                 )
 
-                print(
-                    f"Saving results to database and setting status to 'processing' for tournament {tournament_id}"
-                )
-                await self.tournament_repo.set_tournament_processing(
-                    tournament_id, full_result
-                )
+                # If tournament was stuck in processing, use existing result if available
+                full_result = tournament.get("full_result")
+                if (
+                    full_result
+                    and isinstance(full_result, dict)
+                    and "ĐB" in full_result
+                ):
+                    print(
+                        f"Using existing results for stuck tournament {tournament_id}"
+                    )
+                else:
+                    # Generate full XSMB-like results
+                    full_result = self._generate_xsmb_results()
+                    print(
+                        f"Generated random results for tournament {tournament_id}: {full_result}"
+                    )
+
+                    print(
+                        f"Saving results to database and setting status to 'processing' for tournament {tournament_id}"
+                    )
+                    await self.tournament_repo.set_tournament_processing(
+                        tournament_id, full_result
+                    )
 
                 # Extract winning numbers for each category
                 special_prize = full_result["ĐB"][0]

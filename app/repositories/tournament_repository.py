@@ -201,14 +201,15 @@ class TournamentRepository(BaseRepository):
     async def get_tournaments_to_process(
         self, current_time: datetime
     ) -> List[Dict[str, Any]]:
-        """Get open tournaments that have passed their prediction phase (45 mins)."""
+        """Get open or stuck processing tournaments that have passed their prediction phase (45 mins)."""
         # Use a small buffer (1 minute) to ensure we pick up tournaments that just reached 45 mins
+        # Also pick up tournaments stuck in 'processing' for more than 10 minutes
         rows = await self.fetch_all(
             """
-            SELECT id, start_time, end_time, result, status, created_at, updated_at
+            SELECT id, start_time, end_time, result, status, created_at, updated_at, full_result
             FROM tournaments
-            WHERE status = 'open' 
-            AND start_time <= $1::TIMESTAMPTZ - interval '45 minutes'
+            WHERE (status = 'open' AND start_time <= $1::TIMESTAMPTZ - interval '45 minutes')
+            OR (status = 'processing' AND updated_at <= $1::TIMESTAMPTZ - interval '10 minutes')
             """,
             current_time,
         )
@@ -221,6 +222,7 @@ class TournamentRepository(BaseRepository):
                 "status": row["status"],
                 "created_at": row["created_at"],
                 "updated_at": row["updated_at"],
+                "full_result": self._parse_json(row["full_result"]),
             }
             for row in rows
         ]
