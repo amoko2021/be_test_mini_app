@@ -3,7 +3,7 @@ Prediction service for minigame business logic.
 """
 
 from datetime import datetime
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 import pytz
 
 from app.repositories.prediction_repository import PredictionRepository
@@ -207,13 +207,17 @@ class PredictionService:
         self, user_id: int, using_ticket: Optional[bool] = None
     ) -> PredictionCategoriesResponse:
         """Get all predictions for a user grouped by category."""
-        categories_data = []
+        # Fetch XSMB results for ticket predictions
+        xsmb_results = await self._get_xsmb_results_for_status()
 
         # Get current tournament for free predictions
+        tournament_data = None
         tournament_id = None
         if self.tournament and (using_ticket is False or using_ticket is None):
             tournament_data = await self.tournament.get_current_tournament(user_id)
             tournament_id = tournament_data["id"]
+
+        categories_data = []
 
         for category, info in self.CATEGORY_INFO.items():
             # Fetch predictions
@@ -235,6 +239,11 @@ class PredictionService:
                 )
                 predictions.extend(ticket_preds)
 
+            # Calculate is_win array
+            is_win = self._calculate_is_win(
+                predictions, category, xsmb_results, tournament_data
+            )
+
             count = len(predictions)
             last_update = await self.prediction_repo.get_last_update_time(
                 user_id, category, using_ticket
@@ -249,6 +258,7 @@ class PredictionService:
                 color=info["color"],
                 icon=info["icon"],
                 numbers=[p["number"] for p in predictions],
+                is_win=is_win,
                 prediction_ids=[p["id"] for p in predictions],
                 update_time=last_update or "--:--",
             )
@@ -260,7 +270,10 @@ class PredictionService:
         self, user_id: int, using_ticket: Optional[bool] = None
     ) -> PredictionCategoriesResponse:
         """Get all predictions for a user grouped by category with win status."""
-        # Fetch XSMB results to check win status for ticket predictions
+        return await self.get_user_predictions(user_id, using_ticket)
+
+    async def _get_xsmb_results_for_status(self) -> Dict[str, Any]:
+        """Fetch and parse XSMB results for win status checking."""
         xsmb_results = {}
         if self.lottery:
             try:
@@ -279,53 +292,37 @@ class PredictionService:
                         xsmb_results["loto_3"] = [p[-3:] for p in all_prizes]
             except Exception:
                 pass  # If fetching fails, continue without win status
+        return xsmb_results
 
-        # Get current tournament for free predictions
-        tournament_data = None
-        if self.tournament and (using_ticket is False or using_ticket is None):
-            tournament_data = await self.tournament.get_current_tournament(user_id)
-
-        categories_data = []
-
-        for category, info in self.CATEGORY_INFO.items():
-            # Fetch predictions
-            predictions = []
-
-            # Fetch free (hourly) predictions
-            if using_ticket is False or using_ticket is None:
-                free_preds = await self.prediction_repo.get_predictions_by_category(
-                    user_id,
-                    category,
-                    using_ticket=False,
-                    tournament_id=tournament_data["id"] if tournament_data else None,
-                )
-                predictions.extend(free_preds)
-
-            # Fetch ticket (daily) predictions
-            if using_ticket is True or using_ticket is None:
-                ticket_preds = await self.prediction_repo.get_predictions_by_category(
-                    user_id, category, using_ticket=True, tournament_id=None
-                )
-                predictions.extend(ticket_preds)
-
-            # Calculate is_win array
-            is_win = []
-            for p in predictions:
-                won = False
-                if p["using_ticket"]:
-                    # Check against XSMB results
-                    if xsmb_results:
-                        if category == PredictionCategory.DB_2:
-                            won = p["number"] == xsmb_results.get("db_2")
-                        elif category == PredictionCategory.DB_3:
-                            won = p["number"] == xsmb_results.get("db_3")
-                        elif category == PredictionCategory.LOTO_2:
-                            won = p["number"] in xsmb_results.get("loto_2", [])
-                        elif category == PredictionCategory.LOTO_3:
-                            won = p["number"] in xsmb_results.get("loto_3", [])
-                else:
-                    # Check against tournament results
-                    if tournament_data and tournament_data.get("status") == "closed":
+    def _calculate_is_win(
+        self,
+        predictions: list,
+        category: str,
+        xsmb_results: Dict[str, Any],
+        tournament_data: Optional[Dict[str, Any]],
+    ) -> list[bool]:
+        """Calculate win status for a list of predictions."""
+        is_win = []
+        for p in predictions:
+            won = False
+            if p["using_ticket"]:
+                # Check against XSMB results
+                if xsmb_results:
+                    if category == PredictionCategory.DB_2:
+                        won = p["number"] == xsmb_results.get("db_2")
+                    elif category == PredictionCategory.DB_3:
+                        won = p["number"] == xsmb_results.get("db_3")
+                    elif category == PredictionCategory.LOTO_2:
+                        won = p["number"] in xsmb_results.get("loto_2", [])
+                    elif category == PredictionCategory.LOTO_3:
+                        won = p["number"] in xsmb_results.get("loto_3", [])
+            else:
+                # Check against tournament results
+                if tournament_data:
+                    # Allow checking if closed OR in result phase
+                    if tournament_data.get("status") == "closed" or tournament_data.get(
+                        "is_result_phase"
+                    ):
                         full_result = tournament_data.get("full_result")
                         if full_result:
                             if category == PredictionCategory.DB_2:
@@ -350,28 +347,8 @@ class PredictionService:
                             # Fallback to legacy columns if full_result is missing
                             res_key = f"result_{category}"
                             won = p["number"] == tournament_data.get(res_key)
-                is_win.append(won)
-
-            last_update = await self.prediction_repo.get_last_update_time(
-                user_id, category, using_ticket
-            )
-
-            category_data = CategoryPredictions(
-                id=info["id"],
-                title=info["title"],
-                subtitle=info["subtitle"],
-                count=len(predictions),
-                max_count=self.MAX_PREDICTIONS_PER_CATEGORY,
-                color=info["color"],
-                icon=info["icon"],
-                numbers=[p["number"] for p in predictions],
-                is_win=is_win,
-                prediction_ids=[p["id"] for p in predictions],
-                update_time=last_update or "--:--",
-            )
-            categories_data.append(category_data)
-
-        return PredictionCategoriesResponse(categories=categories_data)
+            is_win.append(won)
+        return is_win
 
     async def get_category_predictions(
         self, user_id: int, category: str, using_ticket: Optional[bool] = None
@@ -383,7 +360,11 @@ class PredictionService:
         except ValueError:
             raise ValidationError(f"Invalid category: {category}")
 
+        # Fetch XSMB results for ticket predictions
+        xsmb_results = await self._get_xsmb_results_for_status()
+
         # Get current tournament for free predictions
+        tournament_data = None
         tournament_id = None
         if self.tournament and (using_ticket is False or using_ticket is None):
             tournament_data = await self.tournament.get_current_tournament(user_id)
@@ -406,6 +387,11 @@ class PredictionService:
             )
             predictions.extend(ticket_preds)
 
+        # Calculate is_win array
+        is_win = self._calculate_is_win(
+            predictions, category, xsmb_results, tournament_data
+        )
+
         last_update = await self.prediction_repo.get_last_update_time(
             user_id, category, using_ticket
         )
@@ -419,6 +405,7 @@ class PredictionService:
             color=info["color"],
             icon=info["icon"],
             numbers=[p["number"] for p in predictions],
+            is_win=is_win,
             prediction_ids=[p["id"] for p in predictions],
             update_time=last_update or "--:--",
         )
