@@ -23,9 +23,14 @@ class ConnectionManager:
 
     async def connect(self, websocket: WebSocket):
         """Accept a new WebSocket connection."""
-        await websocket.accept()
-        self.active_connections.append(websocket)
-        logger.info(f"New WebSocket connection. Total: {len(self.active_connections)}")
+        try:
+            await websocket.accept()
+            self.active_connections.append(websocket)
+            logger.info(f"New WebSocket connection. Total: {len(self.active_connections)}")
+        except Exception as e:
+            logger.error(f"Failed to accept WebSocket connection: {e}")
+            # Do not append to active_connections if accept fails
+            raise
 
     def disconnect(self, websocket: WebSocket):
         """Remove a WebSocket connection."""

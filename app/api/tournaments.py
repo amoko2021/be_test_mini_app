@@ -22,6 +22,10 @@ router = APIRouter(tags=["tournaments"])
 @router.websocket("/ws/tournaments")
 async def tournament_websocket(websocket: WebSocket):
     """WebSocket endpoint for real-time tournament updates."""
+    # Debug logging to see if request reaches here
+    print(f"DEBUG: WS connection attempt from {websocket.client}")
+    print(f"DEBUG: Headers: {websocket.headers}")
+    
     await ws_manager.connect(websocket)
     try:
         while True:

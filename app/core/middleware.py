@@ -4,23 +4,25 @@ FastAPI middleware for CORS and global exception handling.
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.exceptions import AppException
 
 
 def setup_cors(app: FastAPI) -> None:
-    """Configure CORS middleware."""
-    # Note: allow_credentials=True requires specific origins, not "*"
-    # For Telegram WebApp, we allow all origins without credentials
+    """Configure CORS middleware and proxy headers."""
+    # Use a broad regex for origins to avoid WebSocket 403 issues in some environments
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origin_regex=".*",
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+        allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["*"],
     )
+    
+    # Add ProxyHeadersMiddleware to handle X-Forwarded-For etc.
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
 
 def setup_exception_handlers(app: FastAPI) -> None:
