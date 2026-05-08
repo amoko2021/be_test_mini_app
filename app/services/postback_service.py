@@ -3,17 +3,26 @@ Postback service for survey postback handling.
 """
 
 import hashlib
+import json
+import logging
 from typing import Optional
 
 from app.config import Settings
 from app.repositories.transaction_repository import TransactionRepository
 from app.repositories.user_repository import UserRepository
+from app.core.redis import get_redis
 from app.services.telegram_service import TelegramService
 from app.core.exceptions import InvalidHashError, NotFoundError
 
 
+logger = logging.getLogger(__name__)
+
+
 class PostbackService:
     """Service for handling survey postbacks."""
+
+    LOCK_KEY_PREFIX = "postback_lock:"
+    CHANNEL_NAME = "tournament_updates"  # General updates channel
 
     def __init__(
         self,
@@ -52,14 +61,38 @@ class PostbackService:
         if not self.validate_hash(trans_id, secure_hash):
             raise InvalidHashError("Invalid secure_hash")
 
-        # Handle reversal (status=2)
-        if status == 2:
-            return await self._handle_reversal(trans_id, amount_usd)
+        # Use Redis lock to ensure idempotency and prevent concurrent processing of the same transaction
+        redis_client = await get_redis()
+        lock = redis_client.lock(f"{self.LOCK_KEY_PREFIX}{trans_id}", timeout=60)
 
-        # Handle new transaction (status=1)
-        return await self._handle_new_transaction(
-            trans_id, user_id, amount_local, postback_type, amount_usd
-        )
+        if not await lock.acquire(blocking=False):
+            logger.info(f"Postback for transaction {trans_id} already being processed.")
+            return {"ok": True, "message": "Already processing"}
+
+        try:
+            # Handle reversal (status=2)
+            if status == 2:
+                result = await self._handle_reversal(trans_id, amount_usd)
+            else:
+                # Handle new transaction (status=1)
+                result = await self._handle_new_transaction(
+                    trans_id, user_id, amount_local, postback_type, amount_usd
+                )
+
+            # Broadcast update via WebSocket if balance was added
+            if result.get("amount_added") or result.get("amount_reversed"):
+                update_data = {
+                    "type": "balance_update",
+                    "user_id": user_id,
+                    "trans_id": trans_id,
+                    "amount": result.get("amount_added") or -result.get("amount_reversed"),
+                    "postback_type": postback_type if status != 2 else "reversal"
+                }
+                await redis_client.publish(self.CHANNEL_NAME, json.dumps(update_data))
+
+            return result
+        finally:
+            await lock.release()
 
     async def _handle_reversal(self, trans_id: str, amount_usd: float) -> dict:
         """Handle transaction reversal."""

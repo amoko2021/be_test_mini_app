@@ -13,6 +13,9 @@ from apscheduler.triggers.cron import CronTrigger
 
 from app.config import get_settings
 from app.core.database import Database
+from app.core.redis import RedisManager
+import app.core.redis as redis_module
+from app.core.websocket import ws_manager
 from app.core.middleware import setup_cors, setup_exception_handlers
 import app.core.database as database_module
 from app.jobs.xsmb_job import run_lottery_check
@@ -33,6 +36,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.db = database_module.db
     app.state.pool = database_module.db.pool
     app.state.settings = settings
+
+    # Initialize Redis
+    redis_module.redis_manager = RedisManager(settings)
+    await redis_module.redis_manager.connect()
+    app.state.redis = redis_module.redis_manager.client
+
+    # Start WebSocket Pub/Sub listener
+    await ws_manager.start_pubsub_listener()
 
     # Initialize Scheduler
     scheduler = AsyncIOScheduler()
@@ -58,6 +69,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown: Close database connection
     if database_module.db:
         await database_module.db.disconnect()
+
+    # Close Redis connection
+    if redis_module.redis_manager:
+        await redis_module.redis_manager.disconnect()
+
+    # Stop WebSocket Pub/Sub listener
+    await ws_manager.stop_pubsub_listener()
 
     scheduler.shutdown()
 

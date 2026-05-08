@@ -18,6 +18,32 @@ from httpx import AsyncClient
 
 from app.main import create_app
 from app.config import Settings
+from app.core.redis import get_redis
+
+
+@pytest.fixture(autouse=True)
+def patch_redis(monkeypatch):
+    """Automatically patch Redis for all tests."""
+    mock_redis = AsyncMock()
+    # Mock lock as a normal method returning a mock lock object
+    mock_lock = AsyncMock()
+    mock_lock.acquire.return_value = True
+    mock_lock.release = AsyncMock()
+    mock_lock.__aenter__ = AsyncMock(return_value=mock_lock)
+    mock_lock.__aexit__ = AsyncMock(return_value=None)
+    
+    mock_redis.lock = MagicMock(return_value=mock_lock)
+    mock_redis.publish = AsyncMock()
+    
+    async def mock_get_redis():
+        return mock_redis
+        
+    monkeypatch.setattr("app.core.redis.get_redis", mock_get_redis)
+    monkeypatch.setattr("app.services.tournament_service.get_redis", mock_get_redis)
+    monkeypatch.setattr("app.services.lottery_service.get_redis", mock_get_redis)
+    monkeypatch.setattr("app.services.postback_service.get_redis", mock_get_redis)
+    monkeypatch.setattr("app.services.withdrawal_service.get_redis", mock_get_redis)
+    return mock_redis
 
 
 @pytest.fixture(scope="session")

@@ -3,6 +3,8 @@ Tournament service for tournament business logic.
 """
 
 import random
+import json
+import logging
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 import pytz
@@ -10,8 +12,12 @@ import pytz
 from app.repositories.tournament_repository import TournamentRepository
 from app.repositories.user_repository import UserRepository
 from app.core.exceptions import ValidationError
+from app.core.redis import get_redis
 from app.services.telegram_service import TelegramService
 from app.config import Settings
+
+
+logger = logging.getLogger(__name__)
 
 
 class TournamentService:
@@ -23,6 +29,9 @@ class TournamentService:
         "loto_2": 3000.0,
         "loto_3": 30000.0,
     }
+    REWARD_COINS = 100.0  # Default reward for winning a tournament
+    LOCK_KEY = "tournament_processing_lock"
+    CHANNEL_NAME = "tournament_updates"
 
     def __init__(
         self,
@@ -88,163 +97,189 @@ class TournamentService:
 
     async def process_expired_tournaments(self) -> List[int]:
         """Process all tournaments that have passed their prediction phase."""
-        now = datetime.now(self.tz)
-        print(f"Processing tournaments at {now}")
-        to_process = await self.tournament_repo.get_tournaments_to_process(now)
-        print(f"Found {len(to_process)} tournaments to process")
-        processed_ids = []
+        # Use Redis lock to ensure only one instance processes tournaments
+        redis_client = await get_redis()
+        lock = redis_client.lock(self.LOCK_KEY, timeout=300)  # 5 minute timeout
 
-        for tournament in to_process:
-            tournament_id = tournament["id"]
-            try:
-                print(
-                    f"--- Starting processing for tournament {tournament_id} (status: {tournament.get('status')}) ---"
-                )
+        if not await lock.acquire(blocking=False):
+            logger.info("Tournament processing already in progress, skipping...")
+            return []
 
-                # If tournament was stuck in processing, use existing result if available
-                full_result = tournament.get("full_result")
-                if (
-                    full_result
-                    and isinstance(full_result, dict)
-                    and "ĐB" in full_result
-                ):
-                    print(
-                        f"Using existing results for stuck tournament {tournament_id}"
-                    )
-                else:
-                    # Generate full XSMB-like results
-                    full_result = self._generate_xsmb_results()
-                    print(
-                        f"Generated random results for tournament {tournament_id}: {full_result}"
-                    )
+        try:
+            now = datetime.now(self.tz)
+            logger.info(f"Processing tournaments at {now}")
+            to_process = await self.tournament_repo.get_tournaments_to_process(now)
+            logger.info(f"Found {len(to_process)} tournaments to process")
+            processed_ids = []
 
-                    print(
-                        f"Saving results to database and setting status to 'processing' for tournament {tournament_id}"
-                    )
-                    await self.tournament_repo.set_tournament_processing(
-                        tournament_id, full_result
-                    )
-
-                # Extract winning numbers for each category
-                special_prize = full_result["ĐB"][0]
-                res_db_2 = special_prize[-2:]
-                res_db_3 = special_prize[-3:]
-
-                # Flatten all prizes for Loto check
-                all_prizes = []
-                for prize_list in full_result.values():
-                    all_prizes.extend(prize_list)
-
-                loto_2_results = [p[-2:] for p in all_prizes]
-                loto_3_results = [p[-3:] for p in all_prizes]
-
-                # Use G1 for Loto primary results (for display/storage)
-                res_loto_2 = full_result["G1"][0][-2:]
-                res_loto_3 = full_result["G1"][0][-3:]
-
-                print(f"Winning numbers for tournament {tournament_id}:")
-                print(f"  - DB 2: {res_db_2}")
-                print(f"  - DB 3: {res_db_3}")
-                print(f"  - Loto 2 (Primary): {res_loto_2}")
-                print(f"  - Loto 3 (Primary): {res_loto_3}")
-                print(f"  - All Loto 2: {loto_2_results}")
-                print(f"  - All Loto 3: {loto_3_results}")
-
-                # Reward winners for each category
-                user_total_rewards = {}
-                # Winners for DB
-                for cat, res in [("db_2", res_db_2), ("db_3", res_db_3)]:
-                    winners = await self.tournament_repo.get_winners_by_category(
-                        tournament_id, cat, res
-                    )
-                    reward_amount = self.REWARDS.get(cat, 0)
-                    print(
-                        f"Found {len(winners)} winners for category {cat} with result {res}"
-                    )
-                    for winner_id in winners:
-                        print(
-                            f"Rewarding user {winner_id} with {reward_amount} coins for category {cat}"
-                        )
-                        await self.user_repo.add_coins(winner_id, reward_amount)
-                        user_total_rewards[winner_id] = (
-                            user_total_rewards.get(winner_id, 0) + reward_amount
-                        )
-
-                # Winners for Loto (Check all prizes and support "nháy")
-                for cat, results_list in [
-                    ("loto_2", loto_2_results),
-                    ("loto_3", loto_3_results),
-                ]:
-                    # Get all participants who made a prediction in this category
-                    participants_data = await self.tournament_repo.fetch_all(
-                        """
-                        SELECT DISTINCT user_id, number
-                        FROM predictions
-                        WHERE tournament_id = $1 AND category = $2 AND using_ticket = FALSE
-                        """,
-                        tournament_id,
-                        cat,
-                    )
-
-                    reward_per_hit = self.REWARDS.get(cat, 0)
-                    for p in participants_data:
-                        user_id = p["user_id"]
-                        number = p["number"]
-                        count = results_list.count(number)
-                        if count > 0:
-                            reward = count * reward_per_hit
-                            print(
-                                f"Rewarding user {user_id} with {reward} coins for category {cat} (number {number}, {count} hits)"
-                            )
-                            await self.user_repo.add_coins(user_id, reward)
-                            user_total_rewards[user_id] = (
-                                user_total_rewards.get(user_id, 0) + reward
-                            )
-
-                # Notify all participants
-                participants = await self.tournament_repo.get_participants(
-                    tournament_id
-                )
-                print(
-                    f"Notifying {len(participants)} participants for tournament {tournament_id}"
-                )
-                for user_id in participants:
-                    total_reward = user_total_rewards.get(user_id, 0)
-                    await self._notify_result(
-                        user_id,
-                        total_reward > 0,
-                        full_result,
-                        total_reward,
-                        tournament_id,
-                    )
-
-                # Close tournament with all results
-                print(f"Closing tournament {tournament_id} and saving final results")
-                await self.tournament_repo.close_tournament(
-                    tournament_id,
-                    res_db_2,
-                    res_loto_2,
-                    res_db_3,
-                    res_loto_3,
-                    full_result,
-                )
-                print(f"Successfully closed tournament {tournament_id}")
-                processed_ids.append(tournament_id)
-            except Exception as e:
-                print(f"Error processing tournament {tournament_id}: {e}")
-                # Try to reset status to open if it failed during processing
+            for tournament in to_process:
+                tournament_id = tournament["id"]
                 try:
-                    await self.tournament_repo.execute(
-                        "UPDATE tournaments SET status = 'open' WHERE id = $1",
-                        tournament_id,
+                    logger.info(
+                        f"--- Starting processing for tournament {tournament_id} (status: {tournament.get('status')}) ---"
                     )
-                except:
-                    pass
 
-        # Ensure a new tournament is created for the current hour
-        await self.get_current_tournament()
+                    # If tournament was stuck in processing, use existing result if available
+                    full_result = tournament.get("full_result")
+                    if (
+                        full_result
+                        and isinstance(full_result, dict)
+                        and "ĐB" in full_result
+                    ):
+                        logger.info(
+                            f"Using existing results for stuck tournament {tournament_id}"
+                        )
+                    else:
+                        # Generate full XSMB-like results
+                        full_result = self._generate_xsmb_results()
+                        logger.info(
+                            f"Generated random results for tournament {tournament_id}: {full_result}"
+                        )
 
-        return processed_ids
+                        logger.info(
+                            f"Saving results to database and setting status to 'processing' for tournament {tournament_id}"
+                        )
+                        await self.tournament_repo.set_tournament_processing(
+                            tournament_id, full_result
+                        )
+
+                    # Extract winning numbers for each category
+                    special_prize = full_result["ĐB"][0]
+                    res_db_2 = special_prize[-2:]
+                    res_db_3 = special_prize[-3:]
+
+                    # Flatten all prizes for Loto check
+                    all_prizes = []
+                    for prize_list in full_result.values():
+                        all_prizes.extend(prize_list)
+
+                    loto_2_results = [p[-2:] for p in all_prizes]
+                    loto_3_results = [p[-3:] for p in all_prizes]
+
+                    # Use G1 for Loto primary results (for display/storage)
+                    res_loto_2 = full_result["G1"][0][-2:]
+                    res_loto_3 = full_result["G1"][0][-3:]
+
+                    logger.info(f"Winning numbers for tournament {tournament_id}:")
+                    logger.info(f"  - DB 2: {res_db_2}")
+                    logger.info(f"  - DB 3: {res_db_3}")
+                    logger.info(f"  - Loto 2 (Primary): {res_loto_2}")
+                    logger.info(f"  - Loto 3 (Primary): {res_loto_3}")
+
+                    # Reward winners for each category
+                    user_total_rewards = {}
+                    # Winners for DB
+                    for cat, res in [("db_2", res_db_2), ("db_3", res_db_3)]:
+                        winners = await self.tournament_repo.get_winners_by_category(
+                            tournament_id, cat, res
+                        )
+                        reward_amount = self.REWARDS.get(cat, 0)
+                        logger.info(
+                            f"Found {len(winners)} winners for category {cat} with result {res}"
+                        )
+                        for winner_id in winners:
+                            logger.info(
+                                f"Rewarding user {winner_id} with {reward_amount} coins for category {cat}"
+                            )
+                            await self.user_repo.add_coins(winner_id, reward_amount)
+                            user_total_rewards[winner_id] = (
+                                user_total_rewards.get(winner_id, 0) + reward_amount
+                            )
+
+                    # Winners for Loto (Check all prizes and support "nháy")
+                    for cat, results_list in [
+                        ("loto_2", loto_2_results),
+                        ("loto_3", loto_3_results),
+                    ]:
+                        # Get all participants who made a prediction in this category
+                        participants_data = await self.tournament_repo.fetch_all(
+                            """
+                            SELECT DISTINCT user_id, number
+                            FROM predictions
+                            WHERE tournament_id = $1 AND category = $2 AND using_ticket = FALSE
+                            """,
+                            tournament_id,
+                            cat,
+                        )
+
+                        reward_per_hit = self.REWARDS.get(cat, 0)
+                        for p in participants_data:
+                            user_id = p["user_id"]
+                            number = p["number"]
+                            count = results_list.count(number)
+                            if count > 0:
+                                reward = count * reward_per_hit
+                                logger.info(
+                                    f"Rewarding user {user_id} with {reward} coins for category {cat} (number {number}, {count} hits)"
+                                )
+                                await self.user_repo.add_coins(user_id, reward)
+                                user_total_rewards[user_id] = (
+                                    user_total_rewards.get(user_id, 0) + reward
+                                )
+
+                    # Notify all participants
+                    participants = await self.tournament_repo.get_participants(
+                        tournament_id
+                    )
+                    logger.info(
+                        f"Notifying {len(participants)} participants for tournament {tournament_id}"
+                    )
+                    for user_id in participants:
+                        total_reward = user_total_rewards.get(user_id, 0)
+                        await self._notify_result(
+                            user_id,
+                            total_reward > 0,
+                            full_result,
+                            total_reward,
+                            tournament_id,
+                        )
+
+                    # Close tournament with all results
+                    logger.info(f"Closing tournament {tournament_id} and saving final results")
+                    await self.tournament_repo.close_tournament(
+                        tournament_id,
+                        res_db_2,
+                        res_loto_2,
+                        res_db_3,
+                        res_loto_3,
+                        full_result,
+                    )
+
+                    # Publish update to Redis Pub/Sub for WebSockets
+                    update_data = {
+                        "type": "tournament_closed",
+                        "tournament_id": tournament_id,
+                        "results": {
+                            "db_2": res_db_2,
+                            "db_3": res_db_3,
+                            "loto_2": res_loto_2,
+                            "loto_3": res_loto_3,
+                        },
+                        "full_result": full_result,
+                    }
+                    await redis_client.publish(
+                        self.CHANNEL_NAME, json.dumps(update_data)
+                    )
+
+                    logger.info(f"Successfully closed tournament {tournament_id}")
+                    processed_ids.append(tournament_id)
+                except Exception as e:
+                    logger.error(f"Error processing tournament {tournament_id}: {e}")
+                    # Try to reset status to open if it failed during processing
+                    try:
+                        await self.tournament_repo.execute(
+                            "UPDATE tournaments SET status = 'open' WHERE id = $1",
+                            tournament_id,
+                        )
+                    except:
+                        pass
+
+            # Ensure a new tournament is created for the current hour
+            await self.get_current_tournament()
+
+            return processed_ids
+        finally:
+            await lock.release()
 
     async def _notify_result(
         self,
@@ -298,7 +333,7 @@ class TournamentService:
             await self.telegram.send_message(chat_id=user_id, text=msg)
         except Exception as e:
             # Log error but don't stop processing
-            print(f"Failed to send tournament notification to {user_id}: {e}")
+            logger.error(f"Failed to send tournament notification to {user_id}: {e}")
 
     async def get_user_history(self, user_id: int) -> List[Dict[str, Any]]:
         """Get tournament history for a user."""
