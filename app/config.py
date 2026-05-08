@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     # Required settings
     bot_token: str = os.getenv("BOT_TOKEN", "")
     database_url: str = os.getenv("DATABASE_URL", "")
+    redis_url: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
     # Optional settings with defaults
     sub_channel_id: int = -1001783558982

@@ -3,7 +3,7 @@ Tournament API routes.
 """
 
 from typing import Annotated
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from app.schemas import APIResponse
 from app.schemas.tournament import (
@@ -13,9 +13,24 @@ from app.schemas.tournament import (
 from app.schemas.auth import AuthenticatedUser
 from app.dependencies import TournamentServiceDep, PredictionServiceDep
 from app.core.security import require_auth
+from app.core.websocket import ws_manager
 
 
 router = APIRouter(tags=["tournaments"])
+
+
+@router.websocket("/ws/tournaments")
+async def tournament_websocket(websocket: WebSocket):
+    """WebSocket endpoint for real-time tournament updates."""
+    await ws_manager.connect(websocket)
+    try:
+        while True:
+            # Keep connection alive
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
+    except Exception:
+        ws_manager.disconnect(websocket)
 
 
 @router.get(
