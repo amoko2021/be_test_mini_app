@@ -108,6 +108,11 @@ class TournamentService:
         try:
             now = datetime.now(self.tz)
             logger.info(f"Processing tournaments at {now}")
+
+            # Ensure a tournament exists for the current hour
+            # This handles cases where no one accessed the tournament early in the hour
+            await self.get_current_tournament()
+
             to_process = await self.tournament_repo.get_tournaments_to_process(now)
             logger.info(f"Found {len(to_process)} tournaments to process")
             processed_ids = []

@@ -208,7 +208,7 @@ class TournamentRepository(BaseRepository):
             """
             SELECT id, start_time, end_time, result, status, created_at, updated_at, full_result
             FROM tournaments
-            WHERE (status = 'open' AND start_time <= $1::TIMESTAMPTZ - interval '45 minutes')
+            WHERE (status = 'open' AND start_time <= $1::TIMESTAMPTZ - interval '44 minutes')
             OR (status = 'processing' AND updated_at <= $1::TIMESTAMPTZ - interval '10 minutes')
             """,
             current_time,
