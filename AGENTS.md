@@ -1,164 +1,130 @@
-# AGENTS.md - Agentic Coding Guidelines
+# Project Context
 
-## Project Overview
-Python async web API for a Telegram Mini App backend using FastAPI, asyncpg, Pydantic v2, and PostgreSQL.
-Key features: User management, Lottery/Minigames (XSMB), Withdrawals, Bank Management, and Telegram Bot integration.
+## 1. Project Overview
+`be_test_mini_app` is an asynchronous Python backend API for a Telegram Mini App. It provides:
+- Telegram WebApp `initData` authentication
+- User profile, balance, coins, ticket, language, and bank account management
+- Withdrawal requests with atomic balance deduction
+- Daily XSMB lottery predictions (ticket-based & legacy) and hourly free prediction tournaments
+- Referral/invite tracking and reward distribution
+- Survey platform postback webhook processing
+- Frontend log aggregation and real-time WebSocket updates
 
-## Architecture & Directory Structure
-Clean Architecture with strict separation of concerns:
-- `app/api/` - Route handlers (Controllers). Depends on Services.
-- `app/schemas/` - Pydantic models (DTOs) for request/response validation.
-- `app/services/` - Business logic (Lottery, User, Auth). Depends on Repositories.
-- `app/repositories/` - Data access layer (asyncpg raw SQL). No business logic here.
-- `app/jobs/` - Scheduled background tasks (APScheduler).
-- `app/core/` - Infrastructure (DB, Security, Middleware, Exceptions, Config).
-- `app/tests/` - pytest test suite. Mirrors the `app/` directory structure.
-- `migrations/` - Database schema migrations (if applicable).
+There is no frontend or UI layer in this repository.
 
-## Development Commands
+## 2. Tech Stack
+- **Language / Runtime**: Python 3.11+ (Docker image uses `python:3.11-slim`; local environment verified on Python 3.13)
+- **Web Framework**: FastAPI (`>=0.109.0`), Uvicorn (`>=0.27.0`)
+- **Database**: PostgreSQL (`postgres:15-alpine` in Docker Compose) with raw `asyncpg` (`>=0.29.0`, no ORM)
+- **Cache / Locks / Pub/Sub**: Redis (`redis>=5.0.1` via `redis.asyncio`)
+- **Validation & Config**: Pydantic v2 (`>=2.5.0`), `pydantic-settings` (`>=2.1.0`)
+- **HTTP Client**: `httpx` (`>=0.26.0`) for Telegram Bot API and external XSMB API calls
+- **Scheduling**: `apscheduler` (`>=3.10.0`, `AsyncIOScheduler`)
+- **Timezone**: `pytz` (`Asia/Ho_Chi_Minh`)
+- **Testing & Linting**: `pytest`, `pytest-asyncio`, `pytest-cov`, `ruff`
 
-### Testing (Critical)
-**Rule:** Always run tests before and after changes. Use TDD when fixing bugs.
-```bash
-# Run all tests
-pytest app/tests/ -v
-
-# Run tests for a specific file
-pytest app/tests/test_auth.py -v
-
-# Run a single specific test case (Most useful for TDD)
-pytest app/tests/test_auth.py::test_validate_success -v
-
-# Run tests matching a keyword expression
-pytest -k "user or auth" -v
-
-# Run tests and drop into debugger on failure
-pytest --pdb -v
-
-# Run with coverage report
-pytest app/tests/ --cov=app --cov-report=term-missing
+## 3. Project Structure
+```text
+be_test_mini_app/
+├── app/
+│   ├── main.py              # FastAPI app factory, lifespan (DB, Redis, WS Pub/Sub, APScheduler)
+│   ├── config.py            # Pydantic Settings (env vars & defaults)
+│   ├── dependencies.py      # FastAPI Depends() providers for repos & services
+│   ├── api/                 # Route handlers (auth, users, withdrawals, predictions, tournaments, invites, postback, logs, jobs, router)
+│   ├── core/                # Infrastructure (database, redis, security, middleware, exceptions, websocket)
+│   ├── schemas/             # Pydantic v2 request/response DTOs
+│   ├── services/            # Business logic & orchestration
+│   ├── repositories/        # asyncpg raw SQL data access layer
+│   ├── jobs/                # Scheduled/manual background jobs (xsmb_job, tournament_job)
+│   └── tests/               # pytest suite & conftest.py
+├── migrations/              # SQL migration scripts (002..010)
+├── Dockerfile               # Multi-stage Python 3.11-slim build
+├── docker-compose.yml       # app + postgres:15-alpine services
+├── requirements.txt         # Python dependencies
+└── .env.example             # Sample environment variables
 ```
 
-### Linting & Formatting
-**Rule:** Code must be linted and formatted before committing. No exceptions.
-```bash
-# Check for linting errors
-ruff check app/
+## 4. Architecture
+The codebase uses a layered architecture separating HTTP transport, business logic, and data access:
+- **API Layer (`app/api/`)**: Thin FastAPI `APIRouter` handlers that validate input via Pydantic schemas, enforce auth via `require_auth`, call services, and return `APIResponse[T]`.
+- **Service Layer (`app/services/`)**: Business rules, Redis distributed locking, Pub/Sub publishing, Telegram notifications, and external API calls. Raises `AppException` subclasses rather than `HTTPException`.
+- **Repository Layer (`app/repositories/`)**: `BaseRepository` subclasses executing parameterized `asyncpg` SQL queries against the shared connection pool.
+- **Core Infrastructure (`app/core/`)**: Connection pool lifecycle (`Database`), Redis client (`RedisManager`), WebSocket manager + Redis Pub/Sub listener (`ConnectionManager`), `tma` auth (`require_auth`), CORS/proxy middleware, and global exception handlers.
+- **Background Jobs (`app/jobs/`)**: Standalone-capable async entry points scheduled in `app/main.py` via `AsyncIOScheduler` and also triggerable via `app/api/jobs.py`.
 
-# Auto-fix linting errors (do this first)
-ruff check app/ --fix
+## 5. Important Modules
+- `app/core/`: Database pool initialization, Redis client, `AppException` hierarchy, global middleware, WebSocket `ws_manager`, and `tma` security dependency.
+- `app/api/`: 9 route modules aggregated in `app/api/router.py` (`auth`, `users`, `withdrawals`, `predictions`, `invites`, `postback`, `logs`, `jobs`, `tournaments`).
+- `app/services/`: Core domain services (`AuthService`, `UserService`, `WithdrawalService`, `PredictionService`, `TournamentService`, `LotteryService`, `PostbackService`, `InviteService`, `LogService`, `TelegramService`).
+- `app/repositories/`: 7 repositories (`UserRepository`, `WithdrawalRepository`, `PredictionRepository`, `TournamentRepository`, `InviteRepository`, `TransactionRepository`, `LogRepository`) inheriting `BaseRepository`.
+- `app/jobs/`: `xsmb_job.py` (daily 18:45 VN XSMB check) and `tournament_job.py` (hourly at minute 45).
 
-# Format code
-ruff format app/
-```
+## 6. Important Files
+- [app/main.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/main.py) — Lazy FastAPI factory (`create_app`/`get_app`) and `lifespan` startup/shutdown.
+- [app/config.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/config.py) — `Settings` class and cached `get_settings()`.
+- [app/dependencies.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/dependencies.py) — All `Annotated[..., Depends(...)]` aliases for repositories and services.
+- [app/core/database.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/core/database.py) — `Database` pool manager (`ssl="require"`) and startup `CREATE TABLE IF NOT EXISTS` statements.
+- [app/core/security.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/core/security.py) — `require_auth` (`Authorization: tma <initData>`) and `optional_auth`.
+- [app/core/middleware.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/core/middleware.py) — CORS, `ProxyHeadersMiddleware`, and `AppException` / `Exception` handlers.
+- [app/core/websocket.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/core/websocket.py) — `ws_manager` broadcasting Redis `tournament_updates` messages to WebSocket clients.
+- [app/services/prediction_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/prediction_service.py) — Free hourly tournament predictions, daily ticket predictions, legacy predictions, and invite reward trigger.
+- [app/services/tournament_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/tournament_service.py) — Hourly tournament lifecycle, random 27-prize XSMB-like result generation, coin rewards, and notifications.
+- [app/services/lottery_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/lottery_service.py) — Fetches external XSMB results (`api-xsmb-today.onrender.com`), calculates daily VND/Coin rewards, logs transactions, and notifies users/channel.
 
-### Run Server
-```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
+## 7. Data Flow
+1. **Standard Authenticated Request**:
+   `HTTP Request (Authorization: tma <initData>)` → `require_auth` (`AuthService.validate_init_data`) → Route handler (`app/api/*`) → Service (`app/services/*`) → Repository (`app/repositories/*`) → `asyncpg.Pool` → `APIResponse(ok=True, data=...)` (or `AppException` → `middleware.py` JSON error).
+2. **Real-Time Updates**:
+   `WithdrawalService` / `PostbackService` / `TournamentService` / `LotteryService` → `redis_client.publish("tournament_updates", json)` → `ws_manager._listen_to_redis()` → `ws_manager.broadcast()` → Connected WebSocket clients (`/ws/tournaments` or `/tournaments/ws/tournaments`).
+3. **Background Jobs**:
+   `AsyncIOScheduler` (or `POST /jobs/trigger-*`) → `app/jobs/*` → Service acquires Redis lock → Queries/updates DB via repositories → Sends Telegram notifications → Publishes Redis Pub/Sub event.
 
-## Code Style Guidelines
+## 8. Coding Conventions
+- **Formatting & Linting**: PEP 8 via `ruff` (`ruff check app/`, `ruff format app/`), 4-space indentation, double quotes.
+- **Naming**: `snake_case` for files, functions, variables; `PascalCase` for classes and Pydantic models; `SCREAMING_SNAKE_CASE` for constants.
+- **Type Hints**: Used across function signatures and DI aliases (`Annotated[..., Depends(...)]`).
+- **Response Envelope**: Routes return `APIResponse[T]` (`ok`, `message`, `data`, `total`), except `/postback` and `/jobs/*` which return plain dicts, and `/health`.
+- **Error Handling**: Services raise `AppException` subclasses (`NotFoundError`, `ValidationError`, `ConflictError`, `AuthenticationError`, `AuthorizationError`, `InsufficientBalanceError`, `InvalidHashError`, `DataExpiredError`); global handler formats `{"ok": False, "error": ..., "details": ...}`.
 
-### 1. Imports
-Group order: Standard lib -> Third-party -> Local application.
-```python
-import asyncio
-from typing import Optional, List, Dict, Any
+## 9. Important Constraints
+- **Async Everywhere**: All DB, Redis, and HTTP (`httpx`) operations are `async`/`await`.
+- **Parameterized SQL Only**: Always use `asyncpg` placeholders (`$1`, `$2`, ...) via `BaseRepository` or `pool.acquire()`.
+- **No `HTTPException` in Services**: Services must raise `AppException` subclasses; `app/api/jobs.py` is the only route module currently raising `HTTPException`.
+- **Distributed Locks for Critical Mutations**: Withdrawals, postbacks, tournament processing, and daily XSMB processing use Redis locks (`redis_client.lock(...)`) to prevent race conditions.
+- **Schema Split**: `Database._create_tables()` does **not** create `predictions` or `tournaments` tables; those are defined in `migrations/002_*.sql` through `migrations/010_*.sql`.
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+## 10. Build / Run / Test
+- **Install dependencies**: `pip install -r requirements.txt`
+- **Run server**: `uvicorn app.main:get_app --host 0.0.0.0 --port 8000 --factory` (or `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000` / `python -m app.main`)
+- **Docker**: `docker-compose up --build` (Note: `docker-compose.yml` does not define a Redis service, though `app/main.py` connects to `REDIS_URL` on startup)
+- **Lint & Format**: `ruff check app/` and `ruff format app/`
+- **Tests**: `pytest app/tests/ -v` (uses `conftest.py` to mock Redis and `app.state.pool`; individual service tests mock repositories). *Note: Current `ruff check app/` reports 5 lint issues (`F401`, `E722`), and `pytest` was observed to hang during `test_lottery.py::TestLotteryService::test_award_user_large_win_notification` in this environment.*
 
-from app.services.user_service import UserService
-from app.core.exceptions import NotFoundError
-```
+## 11. Current Implementation Status
+- **Implemented**: Auth (`POST /validate`), User & bank/coins/tickets/language/membership endpoints, Withdrawals with atomic deduction & Redis lock, Predictions (`my-predictions`, `my-predictions/ticket`, `total-predictions`, plus legacy `minigame` endpoints), Hourly Tournaments + WebSocket updates, Daily XSMB job, Invites, Survey Postback (`GET /postback`), Frontend Logs (`POST /api/logs`), Manual job triggers (`/jobs/trigger-xsmb-check`, `/jobs/trigger-tournament-process`), Health check (`/health`).
+- **Partially Implemented / Unused**:
+  - `WithdrawalService.mark_as_paid` / `mark_as_canceled` exist in service/repo layers but have no API endpoints.
+  - `LogService.get_recent_logs` / `get_error_logs` exist in service/repo layers but have no API endpoints.
+  - `InviteService.create_invite` exists in service/repo layers but has no API endpoint (invites are read via `GET /invites/{user_id}` and rewarded in `PredictionService._process_invite_reward`).
+  - `xsmb_result` and `verify` tables are created in `Database._create_tables()` but have no active repositories/services in `app/`.
+  - `app/core/database.py` hardcodes `ssl="require"` in `asyncpg.create_pool`, which may fail against local/Docker PostgreSQL instances without SSL.
 
-### 2. Formatting & Naming
-- **Style**: Follow PEP 8 via `ruff`.
-- **Indentation**: 4 spaces.
-- **Quotes**: Double quotes (`"`) for strings, single quotes (`'`) only if nesting.
-- **Variables/Functions**: `snake_case`.
-- **Classes/Models**: `PascalCase`.
-- **Constants**: `SCREAMING_SNAKE_CASE`.
-- **Files/Modules**: `snake_case.py`.
-- **Docstrings**: Use Google style docstrings for complex functions/classes.
+## 12. Known TODOs / Technical Debt
+- No explicit `TODO`/`FIXME`/`XXX`/`HACK` comments exist in `app/`.
+- **Default Secrets in Config**: `app/config.py` has hardcoded default values for `app_secure_hash`, `sub_channel_id`, and `channel_id`.
+- **Legacy Coexistence**: `minigame` table and `/prediction`, `/prediction-loto`, `/prediction/{user_id}`, `/prediction/today/{user_id}` remain alongside the newer `predictions` and `tournaments` system.
+- **Unauthenticated Job & User-ID Mismatch**: `/jobs/*` endpoints have no auth dependency; several `/userInfo/{user_id}`, `/balance/{user_id}`, `/withdraw-request` endpoints accept `user_id` in path/body without verifying it matches `auth.user_id`.
+- **Pre-existing Lint Issues**: 4 unused imports (`F401`) and 1 bare `except:` (`E722` in `app/services/tournament_service.py:279`).
 
-### 3. Type Hints
-**Mandatory** for all function arguments and return values. Use `typing` module.
-```python
-async def get_user_balance(self, user_id: int) -> float:
-    return 0.0
-```
+## 13. Important Architectural Decisions
+- **Raw `asyncpg` without ORM**: Chosen for direct SQL control and async pool performance; multi-step writes (e.g. withdrawals) use `async with conn.transaction():`.
+- **Lazy FastAPI App Creation**: `app/main.py` exposes `create_app()` and `get_app()` with `__getattr__("app")` so tests and tools can import `create_app` without requiring live DB/Redis connections at import time.
+- **Redis Pub/Sub for WebSockets**: Services publish JSON events to the `tournament_updates` Redis channel rather than calling `ws_manager` directly, allowing background jobs and multiple workers to broadcast updates.
+- **Two Prediction Modes**: Free predictions (`using_ticket=False`) attach to hourly `tournaments` (closed at minute 45); paid predictions (`using_ticket=True`) deduct 1 ticket and target the daily XSMB window (19:00 previous day to 18:00 today, `Asia/Ho_Chi_Minh`).
 
-### 4. Error Handling
-Use custom exceptions from `app/core/exceptions.py`. Do not return raw `HTTPException` from services.
-- `AppException`: Base class
-- `NotFoundError` (404)
-- `ValidationError` (400)
-- `ConflictError` (409)
-- `AuthenticationError` (401)
-
-**Pattern:**
-```python
-if not user:
-    raise NotFoundError(message=f"User {user_id} not found")
-```
-
-### 5. Database Patterns (asyncpg)
-- **No ORM**: Use raw SQL with `asyncpg`.
-- **Safety**: ALWAYS use parameterized queries (`$1`, `$2`) to prevent SQL injection.
-- **Transactions**: Use `async with conn.transaction():` for multi-step writes.
-- **Connection Pool**: Always use the injected connection pool from `app.core.database`.
-
-```python
-async def update_balance(self, user_id: int, amount: float) -> None:
-    async with self.pool.acquire() as conn:
-        async with conn.transaction():
-            await conn.execute(
-                "UPDATE users SET balance = balance + $1 WHERE user_id = $2",
-                amount, user_id
-            )
-```
-
-### 6. FastAPI & Dependency Injection
-- Use `Depends()` for injecting services and repositories into route handlers.
-- Keep route handlers thin: parse request -> call service -> return response.
-
-### 7. Pydantic v2
-- Use `model_validator` and `field_validator` for complex validation.
-- Use `Field` for metadata and simple validation (e.g., `Field(ge=0)`).
-
-## Testing Strategy
-- **Unit Tests**: Test services by mocking repositories. Test repositories against a real (test) database.
-- **Integration Tests**: Test API endpoints using `httpx.AsyncClient` and a test database.
-- **Fixtures**: Use `conftest.py` for shared fixtures (e.g., test database setup, mock users, authenticated clients).
-
-## Feature Implementation Workflow
-1.  **Schema**: Define Pydantic models in `app/schemas/` (Request and Response models).
-2.  **Repository**: Implement SQL queries in `app/repositories/`.
-3.  **Service**: Implement business logic in `app/services/`.
-4.  **API**: Create route handler in `app/api/` and wire up dependencies.
-5.  **Test**: Add unit tests in `app/tests/` mocking the repository layer if testing services, or using a test DB if testing repositories.
-
-## Scheduled Jobs
-- Located in `app/jobs/`.
-- Managed by `APScheduler` in `app/main.py`.
-- Trigger manually via API: `POST /api/v1/jobs/trigger-xsmb-check`.
-
-## Git Conventions
-Format: `type: description`
-- `feat`: New feature
-- `fix`: Bug fix
-- `refactor`: Code restructuring
-- `test`: Adding/updating tests
-- `docs`: Documentation
-- `chore`: Config/Maintenance
-
-## Agent Rules (CRITICAL)
-1.  **Test First**: If fixing a bug, create a reproduction test case first. Ensure it fails, then fix the bug, then ensure it passes.
-2.  **No Broken Windows**: Ensure `ruff check` and `pytest` pass before finishing any task.
-3.  **Minimal Changes**: Modify only what is necessary to achieve the goal. Do not refactor unrelated code.
-4.  **Context Aware**: Read related files (service, repo, schema) before modifying an endpoint. Use `grep` or `rg` to find usages.
-5.  **Security**: Never commit secrets or hardcode credentials. Use `app/config.py` and `.env` for environment variables.
-6.  **Propose Before Executing**: For large architectural changes, outline the plan and ask for user confirmation.
-7.  **Mocking**: When writing tests for services, mock the repository layer using `pytest-mock` or `unittest.mock`.
-8.  **Async/Await**: Remember this is an async codebase. Ensure `await` is used for all DB calls and async functions.
+## 14. Rules for AI Agents
+- **Follow Layer Boundaries**: Keep routes thin (`app/api/`), business logic in `app/services/`, and SQL exclusively in `app/repositories/`.
+- **Consult Specialized Rules**: Read the relevant files in `.agents/rules/` (`architecture.md`, `api.md`, `database.md`, `security.md`, `notifications.md`, `testing.md`) before modifying those subsystems.
+- **Preserve Compatibility**: Do not break `APIResponse[T]` shapes or legacy endpoints unless explicitly requested.
+- **Never Hardcode Secrets**: Use `Settings` in `app/config.py` and `.env` for tokens, hashes, and URLs.
+- **Verify Before Finishing**: Run `ruff check app/` and relevant `pytest` targets after changes.
