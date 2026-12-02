@@ -44,8 +44,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Start WebSocket Pub/Sub listener
     await ws_manager.start_pubsub_listener()
 
-    # Initialize Scheduler
-    scheduler = AsyncIOScheduler()
+    # Initialize Scheduler (Vietnam timezone)
+    scheduler = AsyncIOScheduler(timezone="Asia/Ho_Chi_Minh")
     scheduler.add_job(
         run_lottery_check,
         CronTrigger(hour=18, minute=45, timezone="Asia/Ho_Chi_Minh"),

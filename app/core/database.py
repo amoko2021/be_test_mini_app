@@ -25,6 +25,7 @@ class Database:
             timeout=10,
             min_size=5,
             max_size=20,
+            server_settings={"timezone": "Asia/Ho_Chi_Minh"},
         )
         print("Connected to PostgreSQL!")
         await self._create_tables()

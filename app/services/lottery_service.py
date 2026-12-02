@@ -64,7 +64,8 @@ class LotteryService:
             # Validate date (ensure it's today's result)
             api_time = data.get("time")
             if not api_time:
-                api_time = datetime.now(self.tz).strftime("%d-%-m-%Y")
+                now_vn = datetime.now(self.tz)
+                api_time = f"{now_vn.day}-{now_vn.month}-{now_vn.year}"
 
             results = data.get("results", {})
             if not results:

@@ -61,6 +61,7 @@ class PredictionRepository(BaseRepository):
                 tournament_id,
             )
             if row:
+                vn_tz = pytz.timezone("Asia/Ho_Chi_Minh")
                 return {
                     "id": row["id"],
                     "user_id": row["user_id"],
@@ -68,8 +69,12 @@ class PredictionRepository(BaseRepository):
                     "number": row["number"],
                     "using_ticket": row["using_ticket"],
                     "tournament_id": row["tournament_id"],
-                    "created_at": row["created_at"],
-                    "updated_at": row["updated_at"],
+                    "created_at": (
+                        row["created_at"].astimezone(vn_tz) if row["created_at"] else None
+                    ),
+                    "updated_at": (
+                        row["updated_at"].astimezone(vn_tz) if row["updated_at"] else None
+                    ),
                 }
             return None
 
