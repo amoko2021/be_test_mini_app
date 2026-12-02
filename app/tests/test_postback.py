@@ -24,6 +24,8 @@ class TestPostbackService:
             bot_token="test_bot_token",
             database_url="postgresql://test:test@localhost/test",
             app_secure_hash="test_secure_hash",
+            monetag_secret="test_monetag_secret",
+            monetag_reward_coins=500,
             channel_id=-100123456789,
         )
 
@@ -227,3 +229,94 @@ class TestPostbackService:
                 postback_type="complete",
                 secure_hash=valid_hash,
             )
+
+    @pytest.mark.asyncio
+    async def test_monetag_postback_invalid_secret(
+        self,
+        postback_service: PostbackService,
+    ):
+        """Test Monetag postback with invalid secret."""
+        with pytest.raises(InvalidHashError):
+            await postback_service.process_monetag_postback(
+                telegram_id=123456789,
+                ymid="ym_001",
+                secret="wrong_secret",
+            )
+
+    @pytest.mark.asyncio
+    async def test_monetag_postback_valued(
+        self,
+        postback_service: PostbackService,
+        mock_transaction_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        mock_telegram_service: MagicMock,
+    ):
+        """Test Monetag valued postback emits open_predict_dialog and credits coins."""
+        mock_transaction_repo.get_by_id = AsyncMock(return_value=None)
+        mock_user_repo.add_coins = AsyncMock()
+        mock_transaction_repo.upsert = AsyncMock()
+        mock_telegram_service.send_message = AsyncMock()
+
+        result = await postback_service.process_monetag_postback(
+            telegram_id=123456789,
+            ymid="ym_002",
+            event_type="impression",
+            reward_event_type="valued",
+            zone_id=101,
+            sub_zone_id=202,
+            estimated_price=0.0025,
+            secret="test_monetag_secret",
+        )
+
+        assert result["ok"] is True
+        assert result["rewarded"] is True
+        assert result["event"] == "open_predict_dialog"
+        assert result["coins_added"] == 500
+        mock_user_repo.add_coins.assert_called_once_with(123456789, 500)
+        mock_transaction_repo.upsert.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_monetag_postback_non_valued(
+        self,
+        postback_service: PostbackService,
+        mock_transaction_repo: MagicMock,
+        mock_user_repo: MagicMock,
+    ):
+        """Test Monetag non_valued postback does not emit open_predict_dialog or credit coins."""
+        mock_transaction_repo.get_by_id = AsyncMock(return_value=None)
+        mock_user_repo.add_coins = AsyncMock()
+        mock_transaction_repo.upsert = AsyncMock()
+
+        result = await postback_service.process_monetag_postback(
+            telegram_id=123456789,
+            ymid="ym_003",
+            event_type="click",
+            reward_event_type="non_valued",
+            secret="test_monetag_secret",
+        )
+
+        assert result["ok"] is True
+        assert result["rewarded"] is False
+        mock_user_repo.add_coins.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_monetag_postback_duplicate_ymid(
+        self,
+        postback_service: PostbackService,
+        mock_transaction_repo: MagicMock,
+        mock_user_repo: MagicMock,
+    ):
+        """Test Monetag postback idempotency on duplicate ymid."""
+        mock_transaction_repo.get_by_id = AsyncMock(return_value={"trans_id": "MONETAG_ym_004"})
+        mock_user_repo.add_coins = AsyncMock()
+
+        result = await postback_service.process_monetag_postback(
+            telegram_id=123456789,
+            ymid="ym_004",
+            reward_event_type="valued",
+            secret="test_monetag_secret",
+        )
+
+        assert result["ok"] is True
+        assert result["rewarded"] is False
+        mock_user_repo.add_coins.assert_not_called()

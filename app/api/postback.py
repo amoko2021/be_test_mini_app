@@ -2,10 +2,12 @@
 Postback webhook routes.
 """
 
-from fastapi import APIRouter, Query
+from typing import Optional
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from app.dependencies import PostbackServiceDep
 from app.core.exceptions import ValidationError
+from app.core.websocket import ws_manager
 
 router = APIRouter(tags=["postback"])
 
@@ -52,3 +54,52 @@ async def handle_postback(
     )
 
     return result
+
+
+@router.get("/api/monetag/postback")
+async def handle_monetag_postback(
+    postback_service: PostbackServiceDep,
+    telegram_id: str = Query(...),
+    ymid: str = Query(...),
+    secret: str = Query(...),
+    zone_id: Optional[str] = Query(default=None),
+    sub_zone_id: Optional[str] = Query(default=None),
+    event_type: str = Query(default="impression"),
+    reward_event_type: str = Query(default="non_valued"),
+    estimated_price: Optional[str] = Query(default=None),
+) -> dict:
+    """
+    Handle postback from Monetag rewarded ads.
+    Validates secret and grants +1 prediction turn when reward_event_type == 'valued'.
+    """
+    try:
+        telegram_id_int = int(telegram_id)
+        zone_id_int = int(zone_id) if zone_id else None
+        sub_zone_id_int = int(sub_zone_id) if sub_zone_id else None
+        estimated_price_float = float(estimated_price) if estimated_price else 0.0
+    except ValueError as e:
+        raise ValidationError(f"Invalid numeric parameter: {str(e)}")
+
+    return await postback_service.process_monetag_postback(
+        telegram_id=telegram_id_int,
+        ymid=ymid,
+        event_type=event_type,
+        reward_event_type=reward_event_type,
+        zone_id=zone_id_int,
+        sub_zone_id=sub_zone_id_int,
+        estimated_price=estimated_price_float,
+        secret=secret,
+    )
+
+
+@router.websocket("/ws/events")
+async def events_websocket(websocket: WebSocket):
+    """WebSocket endpoint for real-time backend-to-frontend events (e.g., open_predict_dialog)."""
+    await ws_manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
+    except Exception:
+        ws_manager.disconnect(websocket)

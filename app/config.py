@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     sub_channel_id: int = -1001783558982
     channel_id: int = -1001726641077
     app_secure_hash: str = "7kvhJ8lE03UyvH9vvXiG2k90em4UcPrB"
+    monetag_secret: str = os.getenv("MONETAG_SECRET", "")
+    monetag_reward_coins: int = 500
 
     # Server settings
     host: str = "0.0.0.0"

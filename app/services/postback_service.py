@@ -3,6 +3,7 @@ Postback service for survey postback handling.
 """
 
 import hashlib
+import hmac
 import json
 import logging
 from typing import Optional
@@ -209,3 +210,118 @@ class PostbackService:
             "trans_id": trans_id,
             "type": postback_type,
         }
+
+    async def process_monetag_postback(
+        self,
+        telegram_id: int,
+        ymid: str,
+        event_type: str = "impression",
+        reward_event_type: str = "non_valued",
+        zone_id: Optional[int] = None,
+        sub_zone_id: Optional[int] = None,
+        estimated_price: float = 0.0,
+        secret: str = "",
+    ) -> dict:
+        """
+        Process postback from Monetag rewarded ads.
+        Grants +1 prediction turn (and optional coins) when reward_event_type == 'valued'.
+        """
+        if not self.settings.monetag_secret or not hmac.compare_digest(
+            secret, self.settings.monetag_secret
+        ):
+            raise InvalidHashError("Invalid Monetag secret")
+
+        trans_id = f"MONETAG_{ymid}"
+        redis_client = await get_redis()
+        lock = redis_client.lock(f"monetag_lock:{ymid}", timeout=60)
+
+        if not await lock.acquire(blocking=False):
+            logger.info(f"Monetag postback for ymid={ymid} already being processed.")
+            return {"ok": True, "message": "Already processing", "ymid": ymid}
+
+        try:
+            existing = await self.transaction_repo.get_by_id(trans_id)
+            if existing:
+                return {
+                    "ok": True,
+                    "message": "Already processed",
+                    "ymid": ymid,
+                    "rewarded": False,
+                    "turns_added": 0,
+                    "coins_added": 0,
+                }
+
+            is_valued = reward_event_type == "valued"
+            coins_added = self.settings.monetag_reward_coins if is_valued else 0
+
+            if is_valued:
+                if coins_added > 0:
+                    await self.user_repo.add_coins(telegram_id, coins_added)
+
+                await self.transaction_repo.upsert(
+                    trans_id=trans_id,
+                    user_id=telegram_id,
+                    amount=coins_added,
+                    amount_usd=estimated_price,
+                    status=1,
+                    trans_type=f"monetag_{event_type}",
+                )
+
+                await redis_client.publish(
+                    self.CHANNEL_NAME,
+                    json.dumps(
+                        {
+                            "type": "open_predict_dialog",
+                            "user_id": telegram_id,
+                            "ymid": ymid,
+                            "zone_id": zone_id,
+                            "sub_zone_id": sub_zone_id,
+                            "rewarded": True,
+                            "coins_added": coins_added,
+                        }
+                    ),
+                )
+
+                if self.telegram_service:
+                    try:
+                        coins_text = (
+                            f" và <b>+{coins_added:,.0f} Coins</b>"
+                            if coins_added > 0
+                            else ""
+                        )
+                        msg = (
+                            f"🎁 Bạn vừa nhận được <b>1 lượt dự đoán</b>{coins_text} "
+                            f"từ nhiệm vụ xem quảng cáo!"
+                        )
+                        await self.telegram_service.send_message(telegram_id, msg)
+                    except Exception as e:
+                        logger.error(f"Failed to send Monetag notification: {e}")
+
+                return {
+                    "ok": True,
+                    "message": "Monetag postback processed",
+                    "ymid": ymid,
+                    "user_id": telegram_id,
+                    "rewarded": True,
+                    "event": "open_predict_dialog",
+                    "coins_added": coins_added,
+                }
+
+            await self.transaction_repo.upsert(
+                trans_id=trans_id,
+                user_id=telegram_id,
+                amount=0,
+                amount_usd=estimated_price,
+                status=0,
+                trans_type=f"monetag_{event_type}_non_valued",
+            )
+            return {
+                "ok": True,
+                "message": "Non-valued event recorded",
+                "ymid": ymid,
+                "user_id": telegram_id,
+                "rewarded": False,
+                "coins_added": 0,
+            }
+        finally:
+            await lock.release()
