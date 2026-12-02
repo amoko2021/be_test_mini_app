@@ -87,7 +87,7 @@ class TestPredictionService:
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
     ):
-        """Test adding prediction when daily cutoff (18:30 - 19:00) is closed."""
+        """Test adding prediction when daily cutoff (18:00 - 19:00) is closed."""
         prediction_service._is_cutoff_closed = MagicMock(return_value=True)
 
         with pytest.raises(ValidationError) as exc_info:

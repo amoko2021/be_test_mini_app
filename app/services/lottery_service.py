@@ -99,7 +99,7 @@ class LotteryService:
             start = (draw_date - timedelta(days=1)).replace(
                 hour=19, minute=0, second=0, microsecond=0
             )
-            end = draw_date.replace(hour=18, minute=30, second=0, microsecond=0)
+            end = draw_date.replace(hour=18, minute=0, second=0, microsecond=0)
 
             predictions = await self.prediction_repo.get_predictions_for_window(start, end)
 

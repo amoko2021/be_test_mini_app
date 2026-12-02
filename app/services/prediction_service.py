@@ -71,9 +71,9 @@ class PredictionService:
         self.tz = pytz.timezone("Asia/Ho_Chi_Minh")
 
     def _is_cutoff_closed(self) -> bool:
-        """Check if daily predictions are closed (18:30 - 18:59 VN time)."""
+        """Check if daily predictions are closed (18:00 - 18:59 VN time)."""
         now = datetime.now(self.tz)
-        return now.hour == 18 and now.minute >= 30
+        return now.hour == 18
 
     async def add_prediction(self, user_id: int, category: str, number: str) -> dict:
         """
@@ -81,7 +81,7 @@ class PredictionService:
         """
         if self._is_cutoff_closed():
             raise ValidationError(
-                "Đã hết thời gian dự đoán cho kỳ quay hôm nay (đóng lúc 18:30). Vui lòng quay lại sau 19:00!"
+                "Đã hết thời gian dự đoán cho kỳ quay hôm nay (đóng lúc 18:00). Vui lòng quay lại sau 19:00!"
             )
 
         try:
@@ -133,7 +133,7 @@ class PredictionService:
         """Remove a prediction by ID."""
         if self._is_cutoff_closed():
             raise ValidationError(
-                "Đã hết thời gian chỉnh sửa dự đoán cho kỳ quay hôm nay (đóng lúc 18:30)."
+                "Đã hết thời gian chỉnh sửa dự đoán cho kỳ quay hôm nay (đóng lúc 18:00)."
             )
         return await self.prediction_repo.delete_prediction(prediction_id, user_id)
 

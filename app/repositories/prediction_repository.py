@@ -13,7 +13,7 @@ class PredictionRepository(BaseRepository):
     """Repository for prediction/minigame operations."""
 
     def _get_today_window(self):
-        """Get start and end time for today's prediction window (19h yesterday - 18:30 today VN time)."""
+        """Get start and end time for today's prediction window (19h yesterday - 18h today VN time)."""
         tz = pytz.timezone("Asia/Ho_Chi_Minh")
         now = datetime.now(tz)
 
@@ -21,14 +21,14 @@ class PredictionRepository(BaseRepository):
             # We are in the window for TOMORROW's draw
             start = now.replace(hour=19, minute=0, second=0, microsecond=0)
             end = (now + timedelta(days=1)).replace(
-                hour=18, minute=30, second=0, microsecond=0
+                hour=18, minute=0, second=0, microsecond=0
             )
         else:
             # We are in the window for TODAY's draw
             start = (now - timedelta(days=1)).replace(
                 hour=19, minute=0, second=0, microsecond=0
             )
-            end = now.replace(hour=18, minute=30, second=0, microsecond=0)
+            end = now.replace(hour=18, minute=0, second=0, microsecond=0)
 
         return start, end
 
