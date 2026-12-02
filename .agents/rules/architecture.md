@@ -16,9 +16,9 @@ description: "Use when modifying application structure, dependency injection, st
   1. `Database(settings).connect()` → sets `app.state.db`, `app.state.pool`, `app.state.settings`.
   2. `RedisManager(settings).connect()` → sets `app.state.redis`.
   3. `ws_manager.start_pubsub_listener()` → subscribes to Redis `"tournament_updates"`.
-  4. `AsyncIOScheduler` (timezone `Asia/Ho_Chi_Minh`):
+  4. `AsyncIOScheduler(timezone="Asia/Ho_Chi_Minh")`:
      - `xsmb_check`: `run_lottery_check` daily at `18:45`.
-     - `tournament_process`: `process_tournaments` hourly at minute `45`.
+     - *(Hourly `tournament_process` job is disabled/removed.)*
 
 ## Dependency Injection (`app/dependencies.py`)
 - Repositories are instantiated per-request with `PoolDep` (`request.app.state.pool`).

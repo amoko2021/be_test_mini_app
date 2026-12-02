@@ -6,24 +6,25 @@ description: "Use when adding, modifying, or debugging FastAPI endpoints, Pydant
 # Rule: API Routes & Schemas
 
 ## Router & Response Envelope
-- All route modules are registered in `app/api/router.py` without a global `/api/v1` prefix (paths are mounted at root, e.g., `/validate`, `/userInfo/{user_id}`, `/my-predictions`, `/tournaments/current`, `/jobs/trigger-xsmb-check`, `/api/logs`).
+- All route modules are registered in `app/api/router.py` without a global `/api/v1` prefix (paths are mounted at root, e.g., `/validate`, `/userInfo/{user_id}`, `/my-predictions`, `/jobs/trigger-xsmb-check`, `/api/logs`).
 - Standard endpoints return `APIResponse[T]` (`ok: bool`, `message: Optional[str]`, `data: Optional[T]`, `total: Optional[int]`).
 - Exceptions to `APIResponse`:
   - `GET /health` → `{"ok": True, "status": "healthy"}`
   - `GET /postback` → raw `dict` returned by `PostbackService.process_postback`
-  - `POST /jobs/trigger-xsmb-check` and `POST /jobs/trigger-tournament-process` → plain `dict` (and raise `HTTPException` on failure)
+  - `POST /jobs/trigger-xsmb-check` → plain `dict` (and raises `HTTPException` on failure)
 
 ## Endpoint Inventory & Auth Requirements
-- **Public (no `require_auth`)**: `POST /validate`, `GET /total-predictions`, `GET /postback` (uses MD5 `secure_hash`), `POST /api/logs`, `GET /health`, `POST /jobs/*`, WebSockets (`/ws/tournaments`, `/tournaments/ws/tournaments`).
-- **Protected (`require_auth`)**: All `/userInfo/*`, `/check-membership/*`, `/bank-account/*`, `/balance/*`, `/coins/*`, `/language/*`, `/ticket/*`, `/withdraw-history/*`, `/withdraw-request`, `/invites/*`, `/my-predictions*`, `/tournaments/current`, `/tournaments/my-history`, and legacy `/prediction*` endpoints.
+- **Public (no `require_auth`)**: `POST /validate`, `GET /total-predictions`, `GET /postback` (uses MD5 `secure_hash`), `POST /api/logs`, `GET /health`, `POST /jobs/trigger-xsmb-check`.
+- **Protected (`require_auth`)**: All `/userInfo/*`, `/check-membership/*`, `/bank-account/*`, `/balance/*`, `/coins/*`, `/language/*`, `/withdraw-history/*`, `/withdraw-request`, `/invites/*`, `/my-predictions*`, and legacy `/prediction*` endpoints.
+- **Disabled/Removed**: Hourly tournament endpoints (`/tournaments/current`, `/tournaments/my-history`, `/ws/tournaments`, `/tournaments/ws/tournaments`, `POST /jobs/trigger-tournament-process`) and ticket endpoints (`POST /my-predictions/ticket`, `POST /ticket/add/{user_id}`, `PUT /ticket/{user_id}`) are disabled/unregistered.
 
 ## Prediction Endpoints: Current vs Legacy
-- **Current system (`predictions` & `tournaments` tables)**:
-  - `GET /my-predictions?using_ticket=...` and `GET /my-predictions/result?using_ticket=...`
-  - `POST /my-predictions` (free hourly tournament, `using_ticket=False`)
-  - `POST /my-predictions/ticket` (daily XSMB, deducts 1 ticket, `using_ticket=True`)
-  - `DELETE /my-predictions/{prediction_id}`
-  - `GET /total-predictions`
+- **Current system (`predictions` table, daily XSMB only)**:
+  - `GET /my-predictions?using_ticket=false` and `GET /my-predictions/result?using_ticket=false`
+  - `POST /my-predictions` (daily XSMB free prediction, `using_ticket=False`, `tournament_id=None`; closed `18:00`–`18:59` VN time)
+  - `DELETE /my-predictions/{prediction_id}` (closed `18:00`–`18:59` VN time)
+  - `GET /total-predictions` (returns `total`, `total_free`, `total_ticket: 0`)
+  - User-facing prediction titles, subtitles, validation errors, and response messages are in **Vietnamese**.
 - **Legacy system (`minigame` table)**:
   - `POST /prediction`, `POST /prediction-loto`, `GET /prediction/{user_id}`, `GET /prediction/today/{user_id}`.
   - Keep intact for backwards compatibility unless explicitly asked to deprecate.

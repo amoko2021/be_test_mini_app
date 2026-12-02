@@ -23,7 +23,6 @@ description: "Use when working on authentication, Telegram initData validation, 
 Critical concurrent operations acquire non-blocking or timed Redis locks via `get_redis()`:
 - `WithdrawalService`: `withdrawal_lock:{user_id}` (timeout 30s) — serializes balance deduction per user.
 - `PostbackService`: `postback_lock:{trans_id}` (timeout 60s, non-blocking) — ensures idempotent transaction processing.
-- `TournamentService`: `tournament_processing_lock` (timeout 300s, non-blocking) — prevents duplicate hourly tournament settlement.
 - `LotteryService`: `xsmb_processing_lock` (timeout 600s, non-blocking) — prevents duplicate daily XSMB settlement.
 
 Preserve these locks when modifying any of those flows.

@@ -5,7 +5,7 @@
 - Telegram WebApp `initData` authentication
 - User profile, balance, coins, ticket, language, and bank account management
 - Withdrawal requests with atomic balance deduction
-- Daily XSMB lottery predictions (ticket-based & legacy) and hourly free prediction tournaments
+- Daily XSMB lottery predictions (free daily predictions only; hourly tournaments & ticket predictions disabled)
 - Referral/invite tracking and reward distribution
 - Survey platform postback webhook processing
 - Frontend log aggregation and real-time WebSocket updates
@@ -67,9 +67,8 @@ The codebase uses a layered architecture separating HTTP transport, business log
 - [app/core/security.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/core/security.py) — `require_auth` (`Authorization: tma <initData>`) and `optional_auth`.
 - [app/core/middleware.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/core/middleware.py) — CORS, `ProxyHeadersMiddleware`, and `AppException` / `Exception` handlers.
 - [app/core/websocket.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/core/websocket.py) — `ws_manager` broadcasting Redis `tournament_updates` messages to WebSocket clients.
-- [app/services/prediction_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/prediction_service.py) — Free hourly tournament predictions, daily ticket predictions, legacy predictions, and invite reward trigger.
-- [app/services/tournament_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/tournament_service.py) — Hourly tournament lifecycle, random 27-prize XSMB-like result generation, coin rewards, and notifications.
-- [app/services/lottery_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/lottery_service.py) — Fetches external XSMB results (`api-xsmb-today.onrender.com`), calculates daily VND/Coin rewards, logs transactions, and notifies users/channel.
+- [app/services/prediction_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/prediction_service.py) — Daily XSMB predictions (with `18:00`–`18:59` VN cutoff), legacy predictions, and invite reward trigger.
+- [app/services/lottery_service.py](file:///c:/Users/My/Desktop/be_test_mini_app/app/services/lottery_service.py) — Fetches external XSMB results (`api-xsmb-today.onrender.com`), calculates daily Coin rewards, logs transactions, and notifies users/channel.
 
 ## 7. Data Flow
 1. **Standard Authenticated Request**:
@@ -101,7 +100,8 @@ The codebase uses a layered architecture separating HTTP transport, business log
 - **Tests**: `pytest app/tests/ -v` (uses `conftest.py` to mock Redis and `app.state.pool`; individual service tests mock repositories). *Note: Current `ruff check app/` reports 5 lint issues (`F401`, `E722`), and `pytest` was observed to hang during `test_lottery.py::TestLotteryService::test_award_user_large_win_notification` in this environment.*
 
 ## 11. Current Implementation Status
-- **Implemented**: Auth (`POST /validate`), User & bank/coins/tickets/language/membership endpoints, Withdrawals with atomic deduction & Redis lock, Predictions (`my-predictions`, `my-predictions/ticket`, `total-predictions`, plus legacy `minigame` endpoints), Hourly Tournaments + WebSocket updates, Daily XSMB job, Invites, Survey Postback (`GET /postback`), Frontend Logs (`POST /api/logs`), Manual job triggers (`/jobs/trigger-xsmb-check`, `/jobs/trigger-tournament-process`), Health check (`/health`).
+- **Implemented**: Auth (`POST /validate`), User & bank/coins/language/membership endpoints, Withdrawals with atomic deduction & Redis lock, Daily XSMB Predictions (`GET /my-predictions`, `GET /my-predictions/result`, `POST /my-predictions`, `DELETE /my-predictions/{id}`, `GET /total-predictions`, plus legacy `minigame` endpoints), Daily XSMB job (`18:45` VN), Invites, Survey Postback (`GET /postback`), Frontend Logs (`POST /api/logs`), Manual XSMB job trigger (`/jobs/trigger-xsmb-check`), Health check (`/health`).
+- **Disabled / Removed**: Hourly Tournaments (`/tournaments/*`, `/ws/tournaments`, `/tournaments/ws/tournaments`, `POST /jobs/trigger-tournament-process`, `tournament_process` cron) and Ticket Predictions (`POST /my-predictions/ticket`, `POST /ticket/add/{user_id}`, `PUT /ticket/{user_id}`, `using_ticket=true`).
 - **Partially Implemented / Unused**:
   - `WithdrawalService.mark_as_paid` / `mark_as_canceled` exist in service/repo layers but have no API endpoints.
   - `LogService.get_recent_logs` / `get_error_logs` exist in service/repo layers but have no API endpoints.
@@ -120,7 +120,7 @@ The codebase uses a layered architecture separating HTTP transport, business log
 - **Raw `asyncpg` without ORM**: Chosen for direct SQL control and async pool performance; multi-step writes (e.g. withdrawals) use `async with conn.transaction():`.
 - **Lazy FastAPI App Creation**: `app/main.py` exposes `create_app()` and `get_app()` with `__getattr__("app")` so tests and tools can import `create_app` without requiring live DB/Redis connections at import time.
 - **Redis Pub/Sub for WebSockets**: Services publish JSON events to the `tournament_updates` Redis channel rather than calling `ws_manager` directly, allowing background jobs and multiple workers to broadcast updates.
-- **Two Prediction Modes**: Free predictions (`using_ticket=False`) attach to hourly `tournaments` (closed at minute 45); paid predictions (`using_ticket=True`) deduct 1 ticket and target the daily XSMB window (19:00 previous day to 18:00 today, `Asia/Ho_Chi_Minh`).
+- **Single Prediction Mode (Daily XSMB)**: Free daily predictions (`using_ticket=False`, `tournament_id=None`) target the daily XSMB window (19:00 previous day to 18:00 today, `Asia/Ho_Chi_Minh`); creating/deleting is closed during `18:00`–`18:59` VN time. Container (`Dockerfile`), `AsyncIOScheduler`, and `asyncpg` pool (`server_settings={"timezone": "Asia/Ho_Chi_Minh"}`) all enforce Vietnam timezone.
 
 ## 14. Rules for AI Agents
 - **Follow Layer Boundaries**: Keep routes thin (`app/api/`), business logic in `app/services/`, and SQL exclusively in `app/repositories/`.

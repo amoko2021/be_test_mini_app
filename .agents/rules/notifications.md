@@ -16,10 +16,8 @@ description: "Use when modifying Telegram Bot API notifications, channel alerts,
   - `LotteryService._award_user` notifies `settings.channel_id` when `amount > 10000`, and `process_daily_results` sends a daily summary to `settings.channel_id`.
 
 ## WebSockets & Redis Pub/Sub (`app/core/websocket.py`)
-- `ws_manager` (`ConnectionManager`) manages active `WebSocket` connections for `/ws/tournaments` and `/tournaments/ws/tournaments`.
-- On app startup, `ws_manager.start_pubsub_listener()` subscribes to Redis channel `"tournament_updates"`.
+- `ws_manager` (`ConnectionManager`) subscribes to Redis channel `"tournament_updates"` on app startup (note: tournament WebSocket routes are currently unregistered in `app/api/router.py`).
 - Services publish JSON events to `"tournament_updates"` rather than calling `ws_manager.broadcast()` directly:
-  - `TournamentService`: `{"type": "tournament_closed", ...}`
   - `LotteryService`: `{"type": "daily_results_processed", ...}`
   - `WithdrawalService`: `{"type": "withdrawal_created", ...}`
   - `PostbackService`: `{"type": "balance_update", ...}`
