@@ -13,7 +13,6 @@ from app.schemas import (
     BalanceUpdate,
     CoinsUpdate,
     LanguageUpdate,
-    TicketUpdate,
     MembershipResponse,
 )
 from app.schemas.auth import AuthenticatedUser
@@ -132,33 +131,3 @@ async def update_language(
         language=body.language,
     )
     return APIResponse(ok=True, message="Language updated successfully", data=data)
-
-
-@router.post("/ticket/add/{user_id}")
-async def add_ticket(
-    user_id: int,
-    body: TicketUpdate,
-    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
-    user_service: UserServiceDep,
-) -> APIResponse:
-    """Add tickets to user (increment/decrement)."""
-    data = await user_service.add_ticket(
-        user_id=user_id,
-        ticket=body.ticket,
-    )
-    return APIResponse(ok=True, message="Tickets added successfully", data=data)
-
-
-@router.put("/ticket/{user_id}")
-async def set_ticket(
-    user_id: int,
-    body: TicketUpdate,
-    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
-    user_service: UserServiceDep,
-) -> APIResponse:
-    """Set user's ticket count (absolute value)."""
-    data = await user_service.set_ticket(
-        user_id=user_id,
-        ticket=body.ticket,
-    )
-    return APIResponse(ok=True, message="Tickets updated successfully", data=data)

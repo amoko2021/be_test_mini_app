@@ -128,30 +128,13 @@ async def add_prediction(
     auth: Annotated[AuthenticatedUser, Depends(require_auth)],
     prediction_service: PredictionServiceDep,
 ) -> APIResponse:
-    """Add a new prediction for a category (Free)."""
+    """Add a new prediction for a category (Daily XSMB)."""
     result = await prediction_service.add_prediction(
         user_id=auth.user_id,
         category=body.category,
         number=body.number,
     )
-    return APIResponse(ok=True, message="Prediction added successfully", data=result)
-
-
-@router.post(
-    "/my-predictions/ticket", response_model=APIResponse[CreatePredictionResponse]
-)
-async def add_ticket_prediction(
-    body: CreatePredictionRequest,
-    auth: Annotated[AuthenticatedUser, Depends(require_auth)],
-    prediction_service: PredictionServiceDep,
-) -> APIResponse:
-    """Add a new prediction for a category using a ticket."""
-    result = await prediction_service.add_ticket_prediction(
-        user_id=auth.user_id,
-        category=body.category,
-        number=body.number,
-    )
-    return APIResponse(ok=True, message="Prediction added successfully", data=result)
+    return APIResponse(ok=True, message="Thêm dự đoán thành công", data=result)
 
 
 @router.delete("/my-predictions/{prediction_id}", response_model=APIResponse[dict])
@@ -163,8 +146,8 @@ async def delete_prediction(
     """Delete a prediction by ID."""
     success = await prediction_service.remove_prediction(prediction_id, auth.user_id)
     if not success:
-        raise NotFoundError("Prediction not found")
+        raise NotFoundError("Không tìm thấy dự đoán")
 
     return APIResponse(
-        ok=True, message="Prediction deleted successfully", data={"deleted": True}
+        ok=True, message="Xóa dự đoán thành công", data={"deleted": True}
     )

@@ -58,7 +58,7 @@ class CreatePredictionRequest(BaseModel):
     def validate_number(cls, v: str) -> str:
         v = str(v).strip()
         if not v.isdigit() or len(v) not in [2, 3]:
-            raise ValueError("Number must be 2 or 3 digits")
+            raise ValueError("Số dự đoán phải có 2 hoặc 3 chữ số")
         return v.zfill(len(v))
 
 

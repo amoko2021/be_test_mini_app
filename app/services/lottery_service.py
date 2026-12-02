@@ -98,73 +98,54 @@ class LotteryService:
             start = (draw_date - timedelta(days=1)).replace(
                 hour=19, minute=0, second=0, microsecond=0
             )
-            end = draw_date.replace(hour=18, minute=0, second=0, microsecond=0)
+            end = draw_date.replace(hour=18, minute=30, second=0, microsecond=0)
 
             predictions = await self.prediction_repo.get_predictions_for_window(start, end)
 
             # Group by user
-            user_rewards: Dict[int, float] = {}
             user_coin_rewards: Dict[int, float] = {}
             all_users = set()
             total_joins = len(predictions)
             total_free_reward = 0.0
-            total_ticket_reward = 0.0
             free_winners = set()
-            ticket_winners = set()
 
             for pred in predictions:
                 user_id = pred["user_id"]
                 all_users.add(user_id)
                 category = pred["category"]
                 number = pred["number"]
-                using_ticket = pred.get("using_ticket", False)
                 reward = 0
 
                 if category == PredictionCategory.DB_2:
                     if number == db_2_result:
-                        reward = 2000000 if using_ticket else 10000
+                        reward = 10000
 
                 elif category == PredictionCategory.DB_3:
                     if number == db_3_result:
-                        reward = 12000000 if using_ticket else 50000
+                        reward = 50000
 
                 elif category == PredictionCategory.LOTO_2:
                     count = loto_2_results.count(number)
-                    if using_ticket:
-                        reward = count * 78000
-                    else:
-                        reward = count * 3000
+                    reward = count * 3000
 
                 elif category == PredictionCategory.LOTO_3:
                     count = loto_3_results.count(number)
-                    if using_ticket:
-                        reward = count * 500000
-                    else:
-                        reward = count * 10000
+                    reward = count * 10000
 
                 if reward > 0:
-                    if using_ticket:
-                        user_rewards[user_id] = user_rewards.get(user_id, 0) + reward
-                        total_ticket_reward += reward
-                        ticket_winners.add(user_id)
-                    else:
-                        user_coin_rewards[user_id] = (
-                            user_coin_rewards.get(user_id, 0) + reward
-                        )
-                        total_free_reward += reward
-                        free_winners.add(user_id)
+                    user_coin_rewards[user_id] = (
+                        user_coin_rewards.get(user_id, 0) + reward
+                    )
+                    total_free_reward += reward
+                    free_winners.add(user_id)
 
             # 4. Distribute rewards
-            for user_id, total_reward in user_rewards.items():
-                if total_reward > 0:
-                    await self._award_user(user_id, total_reward, api_time, is_coin=False)
-
             for user_id, total_reward in user_coin_rewards.items():
                 if total_reward > 0:
                     await self._award_user(user_id, total_reward, api_time, is_coin=True)
 
             # 4.3 Notify non-winners
-            winners = set(user_rewards.keys()) | set(user_coin_rewards.keys())
+            winners = set(user_coin_rewards.keys())
             non_winners = all_users - winners
             for user_id in non_winners:
                 await self._notify_loss(user_id, api_time)
@@ -173,13 +154,9 @@ class LotteryService:
             if self.telegram and self.settings.channel_id:
                 summary_msg = (
                     f"📊 <b>Tổng kết XSMB ngày ({api_time})</b>\n\n"
-                    f"👥 Tổng lượt tham gia: {total_joins}\n\n"
-                    f"🆓 <b>Miễn phí:</b>\n"
+                    f"👥 Tổng lượt tham gia: {total_joins}\n"
                     f"💰 Tổng thưởng: {total_free_reward:,.0f} Coins\n"
-                    f"🏆 Người trúng: {', '.join(map(str, free_winners)) if free_winners else 'Không có'}\n\n"
-                    f"🎟 <b>Vé:</b>\n"
-                    f"💰 Tổng thưởng: {total_ticket_reward:,.0f} VND\n"
-                    f"🏆 Người trúng: {', '.join(map(str, ticket_winners)) if ticket_winners else 'Không có'}"
+                    f"🏆 Người trúng: {', '.join(map(str, free_winners)) if free_winners else 'Không có'}"
                 )
                 try:
                     await self.telegram.send_message(
@@ -189,7 +166,7 @@ class LotteryService:
                 except Exception as e:
                     logger.error(f"Failed to send daily summary: {e}")
 
-            # 6. Publish update to Redis Pub/Sub for WebSockets
+            # 6. Publish update to Redis Pub/Sub
             update_data = {
                 "type": "daily_results_processed",
                 "date": api_time,
@@ -197,7 +174,7 @@ class LotteryService:
                 "summary": {
                     "total_joins": total_joins,
                     "total_free_reward": total_free_reward,
-                    "total_ticket_reward": total_ticket_reward,
+                    "total_ticket_reward": 0.0,
                 },
             }
             await redis_client.publish(self.CHANNEL_NAME, json.dumps(update_data))

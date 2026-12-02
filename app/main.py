@@ -19,7 +19,6 @@ from app.core.websocket import ws_manager
 from app.core.middleware import setup_cors, setup_exception_handlers
 import app.core.database as database_module
 from app.jobs.xsmb_job import run_lottery_check
-from app.jobs.tournament_job import process_tournaments
 
 
 @asynccontextmanager
@@ -53,16 +52,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         id="xsmb_check",
         replace_existing=True,
     )
-    scheduler.add_job(
-        process_tournaments,
-        CronTrigger(minute=45, timezone="Asia/Ho_Chi_Minh"),
-        id="tournament_process",
-        replace_existing=True,
-    )
     scheduler.start()
-    print(
-        "Scheduler started: XSMB job scheduled for 18:45, Tournament job scheduled every hour"
-    )
+    print("Scheduler started: XSMB job scheduled for 18:45")
 
     yield
 

@@ -6,7 +6,6 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 
 from app.services.prediction_service import PredictionService
-from app.services.tournament_service import TournamentService
 from app.repositories.prediction_repository import PredictionRepository
 from app.repositories.invite_repository import InviteRepository
 from app.repositories.user_repository import UserRepository
@@ -32,26 +31,21 @@ class TestPredictionService:
         return MagicMock(spec=UserRepository)
 
     @pytest.fixture
-    def mock_tournament_service(self) -> MagicMock:
-        """Create mock TournamentService."""
-        return MagicMock(spec=TournamentService)
-
-    @pytest.fixture
     def prediction_service(
         self,
         mock_prediction_repo: MagicMock,
         mock_invite_repo: MagicMock,
         mock_user_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ) -> PredictionService:
         """Create PredictionService with mocked dependencies."""
-        return PredictionService(
+        service = PredictionService(
             mock_prediction_repo,
             mock_invite_repo,
             mock_user_repo,
             telegram_service=None,
-            tournament_service=mock_tournament_service,
         )
+        service._is_cutoff_closed = MagicMock(return_value=False)
+        return service
 
     @pytest.mark.asyncio
     async def test_add_prediction_success(
@@ -60,12 +54,8 @@ class TestPredictionService:
         mock_prediction_repo: MagicMock,
         mock_invite_repo: MagicMock,
         mock_user_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ):
-        """Test successful prediction addition (Free)."""
-        mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False, "status": "open"}
-        )
+        """Test successful daily XSMB prediction addition."""
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
         mock_prediction_repo.create_prediction = AsyncMock(
@@ -92,61 +82,22 @@ class TestPredictionService:
         mock_user_repo.add_ticket.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_add_ticket_prediction_success(
+    async def test_add_prediction_cutoff_closed(
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
-        mock_invite_repo: MagicMock,
-        mock_user_repo: MagicMock,
     ):
-        """Test successful ticket prediction addition."""
-        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
-        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
-        mock_prediction_repo.create_prediction = AsyncMock(
-            return_value={
-                "id": 1,
-                "user_id": 123456789,
-                "category": "db_2",
-                "number": "89",
-                "created_at": None,
-                "updated_at": None,
-            }
-        )
-        mock_prediction_repo.mark_user_active = AsyncMock()
-        mock_invite_repo.get_by_invited_user = AsyncMock(return_value=None)
-        mock_user_repo.get_by_id = AsyncMock(return_value={"ticket": 5})
-        mock_user_repo.add_ticket = AsyncMock()
-
-        result = await prediction_service.add_ticket_prediction(
-            user_id=123456789,
-            category="db_2",
-            number="89",
-        )
-
-        assert result["user_id"] == 123456789
-        assert result["number"] == "89"
-        mock_user_repo.add_ticket.assert_called_once_with(123456789, -1)
-
-    @pytest.mark.asyncio
-    async def test_add_ticket_prediction_insufficient_tickets(
-        self,
-        prediction_service: PredictionService,
-        mock_prediction_repo: MagicMock,
-        mock_user_repo: MagicMock,
-    ):
-        """Test adding ticket prediction with insufficient tickets."""
-        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
-        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
-        mock_user_repo.get_by_id = AsyncMock(return_value={"ticket": 0})
+        """Test adding prediction when daily cutoff (18:30 - 19:00) is closed."""
+        prediction_service._is_cutoff_closed = MagicMock(return_value=True)
 
         with pytest.raises(ValidationError) as exc_info:
-            await prediction_service.add_ticket_prediction(
+            await prediction_service.add_prediction(
                 user_id=123456789,
                 category="db_2",
                 number="89",
             )
 
-        assert "Insufficient tickets" in str(exc_info.value)
+        assert "Đã hết thời gian dự đoán" in str(exc_info.value)
         mock_prediction_repo.create_prediction.assert_not_called()
 
     @pytest.mark.asyncio
@@ -154,12 +105,8 @@ class TestPredictionService:
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ):
         """Test adding prediction when max limit reached."""
-        mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False, "status": "open"}
-        )
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=10)
 
         with pytest.raises(ValidationError) as exc_info:
@@ -169,19 +116,15 @@ class TestPredictionService:
                 number="89",
             )
 
-        assert "Maximum 10 predictions allowed" in str(exc_info.value)
+        assert "Tối đa 10 lượt dự đoán" in str(exc_info.value)
 
     @pytest.mark.asyncio
     async def test_add_prediction_invalid_format(
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ):
         """Test adding prediction with invalid number format for category."""
-        mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False, "status": "open"}
-        )
         # Test 2-digit category with 3-digit number
         with pytest.raises(ValidationError) as exc_info:
             await prediction_service.add_prediction(
@@ -189,7 +132,7 @@ class TestPredictionService:
                 category="db_2",
                 number="123",
             )
-        assert "Number must be 2 digits" in str(exc_info.value)
+        assert "Số dự đoán phải có 2 chữ số" in str(exc_info.value)
 
         # Test 3-digit category with 2-digit number
         with pytest.raises(ValidationError) as exc_info:
@@ -198,19 +141,15 @@ class TestPredictionService:
                 category="db_3",
                 number="12",
             )
-        assert "Number must be 3 digits" in str(exc_info.value)
+        assert "Số dự đoán phải có 3 chữ số" in str(exc_info.value)
 
     @pytest.mark.asyncio
     async def test_add_prediction_duplicate(
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ):
         """Test adding duplicate prediction."""
-        mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False, "status": "open"}
-        )
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=True)
 
@@ -221,34 +160,7 @@ class TestPredictionService:
                 number="89",
             )
 
-        assert "already exists" in str(exc_info.value)
-
-    @pytest.mark.asyncio
-    async def test_add_ticket_prediction_refund_on_failure(
-        self,
-        prediction_service: PredictionService,
-        mock_prediction_repo: MagicMock,
-        mock_user_repo: MagicMock,
-    ):
-        """Test ticket refund when prediction creation fails."""
-        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
-        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
-        mock_user_repo.get_by_id = AsyncMock(return_value={"ticket": 5})
-        mock_user_repo.add_ticket = AsyncMock()
-        mock_prediction_repo.create_prediction = AsyncMock(return_value=None)
-
-        with pytest.raises(ValidationError) as exc_info:
-            await prediction_service.add_ticket_prediction(
-                user_id=123456789,
-                category="db_2",
-                number="89",
-            )
-
-        assert "Failed to create prediction" in str(exc_info.value)
-        # Should be called twice: once to deduct (-1), once to refund (+1)
-        assert mock_user_repo.add_ticket.call_count == 2
-        mock_user_repo.add_ticket.assert_any_call(123456789, -1)
-        mock_user_repo.add_ticket.assert_any_call(123456789, 1)
+        assert "đã được dự đoán" in str(exc_info.value)
 
     @pytest.mark.asyncio
     async def test_remove_prediction_success(
@@ -270,22 +182,10 @@ class TestPredictionService:
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ):
         """Test getting user predictions."""
         mock_prediction_repo.get_predictions_by_category = AsyncMock(return_value=[])
         mock_prediction_repo.get_last_update_time = AsyncMock(return_value="10:00")
-        mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={
-                "id": 1,
-                "start_time": None,
-                "end_time": None,
-                "status": "open",
-                "result": None,
-                "my_prediction": None,
-                "total_predictions": 0,
-            }
-        )
 
         result = await prediction_service.get_user_predictions(123456789)
 
@@ -297,41 +197,22 @@ class TestPredictionService:
         self,
         prediction_service: PredictionService,
         mock_prediction_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ):
         """Test getting predictions for specific category."""
-
-        # Mock returns different values based on using_ticket
-        async def side_effect(user_id, category, using_ticket=None, tournament_id=None):
-            if using_ticket is False:
-                return [
-                    {
-                        "id": 1,
-                        "user_id": 123456789,
-                        "category": "db_2",
-                        "number": "89",
-                        "using_ticket": False,
-                        "created_at": None,
-                        "updated_at": None,
-                    }
-                ]
-            return []
-
         mock_prediction_repo.get_predictions_by_category = AsyncMock(
-            side_effect=side_effect
+            return_value=[
+                {
+                    "id": 1,
+                    "user_id": 123456789,
+                    "category": "db_2",
+                    "number": "89",
+                    "using_ticket": False,
+                    "created_at": None,
+                    "updated_at": None,
+                }
+            ]
         )
         mock_prediction_repo.get_last_update_time = AsyncMock(return_value="10:00")
-        mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={
-                "id": 1,
-                "start_time": None,
-                "end_time": None,
-                "status": "open",
-                "result": None,
-                "my_prediction": None,
-                "total_predictions": 0,
-            }
-        )
 
         result = await prediction_service.get_category_predictions(123456789, "db_2")
 
@@ -348,7 +229,7 @@ class TestPredictionService:
         with pytest.raises(ValidationError) as exc_info:
             await prediction_service.get_category_predictions(123456789, "invalid")
 
-        assert "Invalid category" in str(exc_info.value)
+        assert "Danh mục không hợp lệ" in str(exc_info.value)
 
     @pytest.mark.asyncio
     async def test_clear_category_predictions(
@@ -464,12 +345,8 @@ class TestPredictionService:
         mock_prediction_repo: MagicMock,
         mock_invite_repo: MagicMock,
         mock_user_repo: MagicMock,
-        mock_tournament_service: MagicMock,
     ):
         """Test that invite rewards are processed on first prediction."""
-        mock_tournament_service.get_current_tournament = AsyncMock(
-            return_value={"id": 1, "is_result_phase": False, "status": "open"}
-        )
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
         mock_prediction_repo.create_prediction = AsyncMock(

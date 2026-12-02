@@ -13,7 +13,7 @@ class PredictionRepository(BaseRepository):
     """Repository for prediction/minigame operations."""
 
     def _get_today_window(self):
-        """Get start and end time for today's prediction window (19h yesterday - 18h today VN time)."""
+        """Get start and end time for today's prediction window (19h yesterday - 18:30 today VN time)."""
         tz = pytz.timezone("Asia/Ho_Chi_Minh")
         now = datetime.now(tz)
 
@@ -21,14 +21,14 @@ class PredictionRepository(BaseRepository):
             # We are in the window for TOMORROW's draw
             start = now.replace(hour=19, minute=0, second=0, microsecond=0)
             end = (now + timedelta(days=1)).replace(
-                hour=18, minute=0, second=0, microsecond=0
+                hour=18, minute=30, second=0, microsecond=0
             )
         else:
             # We are in the window for TODAY's draw
             start = (now - timedelta(days=1)).replace(
                 hour=19, minute=0, second=0, microsecond=0
             )
-            end = now.replace(hour=18, minute=0, second=0, microsecond=0)
+            end = now.replace(hour=18, minute=30, second=0, microsecond=0)
 
         return start, end
 
@@ -248,16 +248,21 @@ class PredictionRepository(BaseRepository):
     async def get_last_update_time(
         self, user_id: int, category: str, using_ticket: Optional[bool] = None
     ) -> Optional[str]:
-        """Get the last update time for a category."""
+        """Get the last update time for a category in the current daily window."""
+        start, end = self._get_today_window()
         query = """
             SELECT MAX(updated_at) as last_update
             FROM predictions
-            WHERE user_id = $1 AND category = $2
+            WHERE user_id = $1
+            AND category = $2
+            AND created_at >= $3
+            AND created_at <= $4
+            AND tournament_id IS NULL
         """
-        args = [user_id, category]
+        args = [user_id, category, start, end]
 
         if using_ticket is not None:
-            query += " AND using_ticket = $3"
+            query += f" AND using_ticket = ${len(args) + 1}"
             args.append(using_ticket)
 
         row = await self.fetch_one(query, *args)
@@ -281,12 +286,15 @@ class PredictionRepository(BaseRepository):
     async def get_predictions_for_window(
         self, start: datetime, end: datetime
     ) -> List[dict]:
-        """Get all predictions for a specific time window."""
+        """Get all daily predictions for a specific time window."""
         rows = await self.fetch_all(
             """
             SELECT user_id, category, number, using_ticket
             FROM predictions
-            WHERE created_at >= $1 AND created_at <= $2
+            WHERE created_at >= $1
+            AND created_at <= $2
+            AND tournament_id IS NULL
+            AND using_ticket = FALSE
             """,
             start,
             end,
@@ -395,34 +403,25 @@ class PredictionRepository(BaseRepository):
         )
 
     async def get_total_predictions_counts(self) -> Dict[str, int]:
-        """Get total number of predictions today, separated by type."""
+        """Get total number of predictions for the current daily XSMB window."""
         start, end = self._get_today_window()
 
-        # Total ticket predictions (daily)
-        ticket_count = await self.fetch_value(
+        free_count = await self.fetch_value(
             """
-            SELECT COUNT(*) FROM predictions 
-            WHERE using_ticket = TRUE 
+            SELECT COUNT(*) FROM predictions
+            WHERE using_ticket = FALSE
+            AND tournament_id IS NULL
             AND created_at >= $1 AND created_at <= $2
             """,
             start,
             end,
         )
 
-        # Total free predictions (current hourly tournament)
-        # We'll just count all free predictions created in the last hour or linked to an open tournament
-        free_count = await self.fetch_value(
-            """
-            SELECT COUNT(*) FROM predictions 
-            WHERE using_ticket = FALSE 
-            AND tournament_id IN (SELECT id FROM tournaments WHERE status = 'open')
-            """
-        )
-
+        total = free_count or 0
         return {
-            "total": (ticket_count or 0) + (free_count or 0),
-            "total_free": free_count or 0,
-            "total_ticket": ticket_count or 0,
+            "total": total,
+            "total_free": total,
+            "total_ticket": 0,
         }
 
     async def mark_user_active(self, user_id: int) -> None:

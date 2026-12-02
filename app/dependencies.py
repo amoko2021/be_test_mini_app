@@ -173,7 +173,6 @@ async def get_prediction_service(
     user_repo: UserRepoDep,
     settings: SettingsDep,
     lottery_service: LotteryService = Depends(get_lottery_service),
-    tournament_service: TournamentService = Depends(get_tournament_service),
 ) -> PredictionService:
     """Get PredictionService instance."""
     telegram = get_telegram_service(settings)
@@ -183,7 +182,6 @@ async def get_prediction_service(
         user_repo,
         telegram,
         lottery_service,
-        tournament_service,
     )
 
 

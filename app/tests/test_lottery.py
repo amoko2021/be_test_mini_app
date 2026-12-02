@@ -137,7 +137,6 @@ class TestLotteryService:
 
         predictions = [
             {"user_id": 1, "category": "db_2", "number": "45", "using_ticket": False},
-            {"user_id": 2, "category": "db_2", "number": "45", "using_ticket": True},
             {"user_id": 3, "category": "db_2", "number": "00", "using_ticket": False},
         ]
         mock_prediction_repo.get_predictions_for_window = AsyncMock(
@@ -145,7 +144,7 @@ class TestLotteryService:
         )
 
         mock_user_repo.get_by_id = AsyncMock(return_value={"language": "vi"})
-        mock_user_repo.add_balance = AsyncMock()
+        mock_user_repo.add_coins = AsyncMock()
         mock_transaction_repo.upsert = AsyncMock()
         mock_telegram_service.send_message = AsyncMock()
 
@@ -155,23 +154,19 @@ class TestLotteryService:
         # Assert
         # Calls expected:
         # 1. User 1 win notification
-        # 2. User 2 win notification
-        # 3. Admin notification for User 2 (amount > 10000)
-        # 4. User 3 loss notification (newly added)
-        # 5. Summary notification
-        assert mock_telegram_service.send_message.call_count == 5
+        # 2. User 3 loss notification
+        # 3. Summary notification
+        assert mock_telegram_service.send_message.call_count == 3
 
         calls = mock_telegram_service.send_message.call_args_list
         summary_call = calls[-1]
         assert summary_call.kwargs["chat_id"] == -100123456789
         assert "Tổng kết XSMB ngày" in summary_call.kwargs["text"]
-        assert "Tổng lượt tham gia: 3" in summary_call.kwargs["text"]
-        assert "Miễn phí:" in summary_call.kwargs["text"]
-        assert "Vé:" in summary_call.kwargs["text"]
-        assert "1" in summary_call.kwargs["text"]  # User 1 is a free winner
-        assert "2" in summary_call.kwargs["text"]  # User 2 is a ticket winner
+        assert "Tổng lượt tham gia: 2" in summary_call.kwargs["text"]
+        assert "10,000 Coins" in summary_call.kwargs["text"]
+        assert "1" in summary_call.kwargs["text"]
 
         # Check loss notification for User 3
-        loss_call = calls[3]
+        loss_call = calls[1]
         assert loss_call.args[0] == 3
         assert "Rất tiếc" in loss_call.args[1] or "Unfortunately" in loss_call.args[1]
