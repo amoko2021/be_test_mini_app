@@ -190,6 +190,37 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at DESC);
             """)
 
+            # Predictions table (daily XSMB)
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS predictions (
+                    id SERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    category VARCHAR(20) NOT NULL,
+                    number VARCHAR(10) NOT NULL,
+                    using_ticket BOOLEAN DEFAULT FALSE,
+                    tournament_id INTEGER,
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                );
+            """)
+
+            await conn.execute("""
+                ALTER TABLE predictions ADD COLUMN IF NOT EXISTS using_ticket BOOLEAN DEFAULT FALSE;
+                ALTER TABLE predictions ADD COLUMN IF NOT EXISTS tournament_id INTEGER;
+                CREATE INDEX IF NOT EXISTS idx_predictions_user_category ON predictions(user_id, category);
+                CREATE INDEX IF NOT EXISTS idx_predictions_created_at ON predictions(created_at DESC);
+            """)
+
+            # Idempotent cleanup of disabled tournament & ticket data
+            await conn.execute("""
+                DELETE FROM predictions WHERE tournament_id IS NOT NULL;
+                DELETE FROM predictions WHERE using_ticket = TRUE;
+                ALTER TABLE predictions DROP CONSTRAINT IF EXISTS predictions_tournament_id_fkey;
+                DROP INDEX IF EXISTS idx_predictions_tournament_id;
+                DROP TABLE IF EXISTS tournaments CASCADE;
+                UPDATE users SET ticket = 0 WHERE ticket IS DISTINCT FROM 0;
+            """)
+
         print("Database tables initialized.")
 
 
