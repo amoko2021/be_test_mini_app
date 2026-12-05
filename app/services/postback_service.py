@@ -255,6 +255,8 @@ class PostbackService:
             coins_added = self.settings.monetag_reward_coins if is_valued else 0
 
             if is_valued:
+                await self.user_repo.add_ticket(telegram_id, 1)
+
                 if coins_added > 0:
                     await self.user_repo.add_coins(telegram_id, coins_added)
 
@@ -265,21 +267,6 @@ class PostbackService:
                     amount_usd=estimated_price,
                     status=1,
                     trans_type=f"monetag_{event_type}",
-                )
-
-                await redis_client.publish(
-                    self.CHANNEL_NAME,
-                    json.dumps(
-                        {
-                            "type": "open_predict_dialog",
-                            "user_id": telegram_id,
-                            "ymid": ymid,
-                            "zone_id": zone_id,
-                            "sub_zone_id": sub_zone_id,
-                            "rewarded": True,
-                            "coins_added": coins_added,
-                        }
-                    ),
                 )
 
                 if self.telegram_service:
@@ -303,7 +290,7 @@ class PostbackService:
                     "ymid": ymid,
                     "user_id": telegram_id,
                     "rewarded": True,
-                    "event": "open_predict_dialog",
+                    "turns_added": 1,
                     "coins_added": coins_added,
                 }
 
@@ -321,6 +308,7 @@ class PostbackService:
                 "ymid": ymid,
                 "user_id": telegram_id,
                 "rewarded": False,
+                "turns_added": 0,
                 "coins_added": 0,
             }
         finally:

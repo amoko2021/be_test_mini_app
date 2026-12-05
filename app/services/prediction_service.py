@@ -114,10 +114,17 @@ class PredictionService:
                 details={"category": category, "number": number},
             )
 
+        consumed = await self.user_repo.consume_ticket(user_id)
+        if not consumed:
+            raise ValidationError(
+                "Bạn đã hết lượt dự đoán. Vui lòng xem quảng cáo để nhận thêm lượt!"
+            )
+
         result = await self.prediction_repo.create_prediction(
             user_id, category, number, using_ticket=False, tournament_id=None
         )
         if not result:
+            await self.user_repo.add_ticket(user_id, 1)
             raise ValidationError("Không thể tạo dự đoán")
 
         # Mark user active

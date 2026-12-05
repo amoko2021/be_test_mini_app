@@ -141,6 +141,19 @@ class UserRepository(BaseRepository):
             user_id,
         )
 
+    async def consume_ticket(self, user_id: int) -> bool:
+        """Atomically decrement ticket by 1 if user has ticket > 0."""
+        row = await self.fetch_one(
+            """
+            UPDATE users
+            SET ticket = ticket - 1
+            WHERE user_id = $1 AND ticket > 0
+            RETURNING ticket
+            """,
+            user_id,
+        )
+        return row is not None
+
     async def get_all_ids(self) -> list[int]:
         """Get all user IDs."""
         rows = await self.fetch_all("SELECT user_id FROM users")

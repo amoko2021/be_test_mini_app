@@ -211,14 +211,13 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_predictions_created_at ON predictions(created_at DESC);
             """)
 
-            # Idempotent cleanup of disabled tournament & ticket data
+            # Idempotent cleanup of disabled tournament & ticket prediction data
             await conn.execute("""
                 DELETE FROM predictions WHERE tournament_id IS NOT NULL;
                 DELETE FROM predictions WHERE using_ticket = TRUE;
                 ALTER TABLE predictions DROP CONSTRAINT IF EXISTS predictions_tournament_id_fkey;
                 DROP INDEX IF EXISTS idx_predictions_tournament_id;
                 DROP TABLE IF EXISTS tournaments CASCADE;
-                UPDATE users SET ticket = 0 WHERE ticket IS DISTINCT FROM 0;
             """)
 
         print("Database tables initialized.")

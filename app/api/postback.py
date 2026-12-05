@@ -3,11 +3,10 @@ Postback webhook routes.
 """
 
 from typing import Optional
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Query
 
 from app.dependencies import PostbackServiceDep
 from app.core.exceptions import ValidationError
-from app.core.websocket import ws_manager
 
 router = APIRouter(tags=["postback"])
 
@@ -90,16 +89,3 @@ async def handle_monetag_postback(
         estimated_price=estimated_price_float,
         secret=secret,
     )
-
-
-@router.websocket("/ws/events")
-async def events_websocket(websocket: WebSocket):
-    """WebSocket endpoint for real-time backend-to-frontend events (e.g., open_predict_dialog)."""
-    await ws_manager.connect(websocket)
-    try:
-        while True:
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        ws_manager.disconnect(websocket)
-    except Exception:
-        ws_manager.disconnect(websocket)

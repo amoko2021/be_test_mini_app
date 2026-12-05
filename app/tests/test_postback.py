@@ -250,9 +250,11 @@ class TestPostbackService:
         mock_transaction_repo: MagicMock,
         mock_user_repo: MagicMock,
         mock_telegram_service: MagicMock,
+        patch_redis: MagicMock,
     ):
-        """Test Monetag valued postback emits open_predict_dialog and credits coins."""
+        """Test Monetag valued postback grants +1 prediction turn and credits coins without WS."""
         mock_transaction_repo.get_by_id = AsyncMock(return_value=None)
+        mock_user_repo.add_ticket = AsyncMock()
         mock_user_repo.add_coins = AsyncMock()
         mock_transaction_repo.upsert = AsyncMock()
         mock_telegram_service.send_message = AsyncMock()
@@ -270,10 +272,13 @@ class TestPostbackService:
 
         assert result["ok"] is True
         assert result["rewarded"] is True
-        assert result["event"] == "open_predict_dialog"
+        assert result["turns_added"] == 1
+        assert "event" not in result
         assert result["coins_added"] == 500
+        mock_user_repo.add_ticket.assert_called_once_with(123456789, 1)
         mock_user_repo.add_coins.assert_called_once_with(123456789, 500)
         mock_transaction_repo.upsert.assert_called_once()
+        patch_redis.publish.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_monetag_postback_non_valued(
@@ -282,8 +287,9 @@ class TestPostbackService:
         mock_transaction_repo: MagicMock,
         mock_user_repo: MagicMock,
     ):
-        """Test Monetag non_valued postback does not emit open_predict_dialog or credit coins."""
+        """Test Monetag non_valued postback does not grant turns or credit coins."""
         mock_transaction_repo.get_by_id = AsyncMock(return_value=None)
+        mock_user_repo.add_ticket = AsyncMock()
         mock_user_repo.add_coins = AsyncMock()
         mock_transaction_repo.upsert = AsyncMock()
 
@@ -297,6 +303,8 @@ class TestPostbackService:
 
         assert result["ok"] is True
         assert result["rewarded"] is False
+        assert result["turns_added"] == 0
+        mock_user_repo.add_ticket.assert_not_called()
         mock_user_repo.add_coins.assert_not_called()
 
     @pytest.mark.asyncio
@@ -308,6 +316,7 @@ class TestPostbackService:
     ):
         """Test Monetag postback idempotency on duplicate ymid."""
         mock_transaction_repo.get_by_id = AsyncMock(return_value={"trans_id": "MONETAG_ym_004"})
+        mock_user_repo.add_ticket = AsyncMock()
         mock_user_repo.add_coins = AsyncMock()
 
         result = await postback_service.process_monetag_postback(
@@ -319,4 +328,6 @@ class TestPostbackService:
 
         assert result["ok"] is True
         assert result["rewarded"] is False
+        assert result["turns_added"] == 0
+        mock_user_repo.add_ticket.assert_not_called()
         mock_user_repo.add_coins.assert_not_called()

@@ -58,6 +58,7 @@ class TestPredictionService:
         """Test successful daily XSMB prediction addition."""
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_user_repo.consume_ticket = AsyncMock(return_value=True)
         mock_prediction_repo.create_prediction = AsyncMock(
             return_value={
                 "id": 1,
@@ -79,7 +80,30 @@ class TestPredictionService:
 
         assert result["user_id"] == 123456789
         assert result["number"] == "89"
+        mock_user_repo.consume_ticket.assert_called_once_with(123456789)
         mock_user_repo.add_ticket.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_add_prediction_no_tickets(
+        self,
+        prediction_service: PredictionService,
+        mock_prediction_repo: MagicMock,
+        mock_user_repo: MagicMock,
+    ):
+        """Test adding prediction fails when user has no prediction turns left."""
+        mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
+        mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_user_repo.consume_ticket = AsyncMock(return_value=False)
+
+        with pytest.raises(ValidationError) as exc_info:
+            await prediction_service.add_prediction(
+                user_id=123456789,
+                category="db_2",
+                number="89",
+            )
+
+        assert "hết lượt dự đoán" in str(exc_info.value)
+        mock_prediction_repo.create_prediction.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_add_prediction_cutoff_closed(
@@ -349,6 +373,7 @@ class TestPredictionService:
         """Test that invite rewards are processed on first prediction."""
         mock_prediction_repo.get_prediction_count = AsyncMock(return_value=0)
         mock_prediction_repo.prediction_exists = AsyncMock(return_value=False)
+        mock_user_repo.consume_ticket = AsyncMock(return_value=True)
         mock_prediction_repo.create_prediction = AsyncMock(
             return_value={
                 "id": 1,
